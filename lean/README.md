@@ -116,7 +116,10 @@ On 2026-10-15 this took 285 s in total on an Apple M3 Max with 48 GB; the four u
 | `Rule30ZeroBoundarySmall` | 19 s | 3.2 GB |
 | `Rule30ZeroBoundaryStripe` | 18 s | 1.8 GB |
 | `Rule30Certificates/WhiteEndChecks` | 34 s | 0.8 GB |
-| `Rule30Certificates/LinearWhitePadding` | 48 s | 3.1 GB |
+| `Rule30Certificates/LinearWhitePadding` | 33 s | 1.0 GB |
+| `Rule30Certificates/LinearWhitePaddingTests` | 22 s | 3.1 GB |
+| `Rule30Certificates/LinearWhitePaddingTen` | 77 s | 3.6 GB |
+| `Rule30Certificates/RiskyEndings` | 13 s | 2.2 GB |
 | `Rule30Certificates/FixedLeftWords` | 40 s | 1.5 GB |
 | `Rule30Certificates/PeriodTwoWidth13` | 40 s | 0.7 GB |
 | `Rule30Certificates/White17` | 21.604 s (2026-10-28, clean module with built imports) | 845,365,248 bytes |
@@ -189,7 +192,7 @@ On 2026-10-15 this took 285 s in total on an Apple M3 Max with 48 GB; the four u
 | `Rule30Certificates/PaddedTreesShort` | 43 s | 2.1 GB |
 | `Rule30Certificates/PaddedTrees111011` | 25 s | 1.9 GB |
 | `Rule30Certificates/PaddedStratifiedShort` | 19 s | 1.6 GB |
-| `Rule30PaddedWords` | 54 s | 1.5 GB |
+| `Rule30PaddedWords` | 56 s | 1.6 GB |
 | `Rule30Certificates/PaddedTreesEightEarly` | 18 s | 0.9 GB |
 | `Rule30Certificates/PaddedTrees1100001` | 15 s | 2.1 GB |
 | `Rule30Certificates/PaddedTreesCopies` | 11 s | 0.8 GB |
