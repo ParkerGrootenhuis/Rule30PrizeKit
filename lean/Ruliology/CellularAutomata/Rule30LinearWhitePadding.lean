@@ -4,6 +4,7 @@ public import Ruliology.CellularAutomata.Rule30StripTrees
 public import Ruliology.CellularAutomata.Rule30BlocksBeforeWhite
 public import Ruliology.CellularAutomata.Rule30WhitePulse
 public import Ruliology.CellularAutomata.Rule30LightCone
+public import Ruliology.CellularAutomata.Rule30IgnitionRelay
 public import Ruliology.CellularAutomata.Rule30BlackAncestorCensus
 public import Ruliology.CellularAutomata.Rule30ParametricStripCertificates
 public import Ruliology.CellularAutomata.Rule30Certificates.LinearWhitePadding
@@ -39,10 +40,10 @@ for `7 m + H` ticks only, the stripe reaches the cell `2 m` right of the column 
 black (`Held.edge`), and beside it stands a block that is `2 m` ticks shorter, for which a smaller width is enough (`Block.held_shift`). Hence the
 neighbor is black for longer before the next block, and so on (`black_climb`).
 
-In the end it is black for `7 ⌈N / 2⌉ + 1` ticks before every block (`Held`). The stripe then has fewer than `N` cells, but it grows on
-during the block: what the column does moves right by one cell per tick, and ahead of it the cells are as if the column stayed white
-(`Held.ahead`). The last cell of the stripe is black and shields it from the right. So the disturbance from the column always meets the stripe,
-the readings in a block depend on the block only (`Block.agree`), the neighbor repeats, and masked Jen excludes the column (`Row.masked`).
+In the end it is black for `7 ⌈N / 2⌉ + 1` ticks before every block (`Held`). Two rows with the same column have the same readings for `4 j + 2` ticks
+after `cost j - 1 ≤ 7 j + 1` such ticks (`Held.same`, from `Rule30IgnitionRelay.transfer`). Beside the stripe `1010…` the neighbor is black again at most
+`2 ⌈N / 2⌉` ticks after a block, so it is so in every row (`Block.soon`). Hence the readings in a block depend on the block only (`Block.agree`), the
+neighbor repeats, and masked Jen excludes the column (`Row.masked`).
 
 For medium blocks (`Block.held_of_edge`) two white runs in a row with a white neighbor are impossible for another reason, as in
 `Rule30BlocksBeforeWhite.no_two_triangles`: the first black cell right of the first white triangle moves to the column as a left edge, and behind a left
@@ -63,6 +64,7 @@ namespace Ruliology.CellularAutomata.Rule30LinearWhitePadding
 open Rule30StripTrees Rule30WhitePulse Rule30FiniteBlackRuns
 open Rule30Realization hiding run
 open Rule30Jen (rule)
+open Rule30IgnitionRelay (cost transfer)
 open Rule30Certificates.LinearWhitePadding
 
 /-! ### Cells right of a column -/
@@ -212,37 +214,6 @@ theorem Held.ahead {a E : Nat} (h : Held z a E) {s k m : Nat} (h1 : s < k) (h2 :
     rwa [Nat.zero_add] at this
   rw [← later s k h1]
   exact stripe_of_black (s := 0) (fun t _ _ => black t) (by omega) k (by omega) h2
-
-/-- Two rows after such a time, with the same column afterwards, agree up to the end of the stripe, as long as it grows. -/
-theorem Held.agree_near {n a E E' : Nat} (ha : 7*n+1 ≤ a) (h : Held z a E) (h' : Held z a E')
-    (hc : ∀ s, side z (E'+s) 0 = side z (E+s) 0) : ∀ s m, m ≤ n → s ≤ 2*m → 9*m ≤ a+s → ∀ k, k ≤ 2*m+1 → side z (E'+s) k = side z (E+s) k
-  | 0, m, _, _, h3, k, hk => by
-    cases k with
-    | zero => exact hc 0
-    | succ k => rw [h.ahead (by omega) hk h3, h'.ahead (by omega) hk h3]
-  | s+1, m, hm, h2, h3, k, hk => by
-    by_cases far : s+1 < k
-    · rw [h.ahead far hk h3, h'.ahead far hk h3]
-    cases k with
-    | zero => exact hc _
-    | succ k =>
-      have ih := h.agree_near ha h' hc s ((s+1)/2) (by omega) (by omega) (by omega)
-      rw [← Nat.add_assoc, ← Nat.add_assoc, side_east, side_east, ih k (by omega), ih (k+1) (by omega)]
-      by_cases edge : k+2 ≤ 2*((s+1)/2)+1
-      · rw [ih (k+2) edge]
-      · have e : side z (E+s) (k+1) = true := by
-          rw [h.ahead (m := (s+1)/2) (by omega) (by omega) (by omega)]
-          exact decide_eq_true (by omega)
-        rw [e]; rfl
-
-/-- After that the agreement shrinks by at most one cell per tick. -/
-theorem Held.agree {n a E E' : Nat} (ha : 7*n+1 ≤ a) (h : Held z a E) (h' : Held z a E') (hc : ∀ s, side z (E'+s) 0 = side z (E+s) 0) :
-    ∀ j k, j+k ≤ 2*n+1 → side z (E'+2*n+j) k = side z (E+2*n+j) k
-  | 0, k, hk => h.agree_near ha h' hc (2*n) n (Nat.le_refl _) (Nat.le_refl _) (by omega) k (by omega)
-  | j+1, 0, _ => by rw [Nat.add_assoc, Nat.add_assoc]; exact hc _
-  | j+1, k+1, hk => by
-    rw [← Nat.add_assoc, ← Nat.add_assoc, side_east, side_east, h.agree ha h' hc j k (by omega), h.agree ha h' hc j (k+1) (by omega),
-      h.agree ha h' hc j (k+2) (by omega)]
 
 end
 
@@ -596,50 +567,94 @@ theorem Block.held {a i : Nat} (b : Block (side z · 0) N R E l E') (hR : a+i �
   have := side_stays hb (t-(E+l+1+i)) fun k hk => b.after _ (by omega) (by omega)
   rwa [show E+l+1+i+(t-(E+l+1+i)) = t by omega] at this
 
-/-- After a white run with a black neighbor, the neighbor is black again at most `4 n` ticks after the start of the block. -/
-theorem Block.soon {n a : Nat} (hn : N ≤ 2*n) (ha : 7*n+1 ≤ a) (b : Block (side z · 0) N R E l E') (h : Held z a E) (hR : 2*n+1 ≤ R) :
-    ∃ i, i ≤ 2*n+1 ∧ l+1+i ≤ 4*n ∧ side z (E+l+1+i) 1 = true := by
-  have hl := b.short; have hlong := b.long
-  refine Classical.byContradiction fun hno => ?_
-  have white : ∀ i, i ≤ 2*n+1 → l+1+i ≤ 4*n → side z (E+l+1+i) 1 = false := fun i h1 h2 => by
-    cases c : side z (E+l+1+i) 1
-    · rfl
-    · exact absurd ⟨i, h1, h2, c⟩ hno
-  have row : ∀ j, j ≤ 2*n+1 → l+1+j ≤ 4*n → ∀ k, k ≤ j → side z (E+l) k = true := fun j h1 h2 =>
-    black_row (side_east z) b.last (fun i hi => b.after _ (by omega) (by omega)) fun i hi => white i (by omega) (by omega)
+/-- Beside a column that is white for `s` ticks the stripe stays; later it is unchanged ahead of what the column does. -/
+theorem stripe_ahead {y : Int → Bool} {s : Nat} (h0 : ∀ k : Nat, 1 ≤ k → side y 0 k = stripe 0 k) (hw : ∀ t, t < s → side y t 0 = false) :
+    ∀ t k : Nat, 1 ≤ k → t < s+k → side y t k = stripe 0 k
+  | 0, k, hk, _ => h0 k hk
+  | t+1, k+1, _, ht => by
+    have h1 := stripe_ahead h0 hw t (k+1) (by omega) (by omega)
+    have h2 := stripe_ahead h0 hw t (k+2) (by omega) (by omega)
+    have h3 : side y t k = stripe 0 k := by
+      cases k with
+      | zero => exact hw t (by omega)
+      | succ k => exact stripe_ahead h0 hw t (k+1) (by omega) (by omega)
+    rw [side_east, h1, h2, h3]
+    rcases Nat.mod_two_eq_zero_or_one k with e | e
+    · rw [show stripe 0 ((k : Nat) : Int) = false from decide_eq_false (by omega), show stripe 0 ((k+1 : Nat) : Int) = true from decide_eq_true (by omega)]
+      rfl
+    · rw [show stripe 0 ((k : Nat) : Int) = true from decide_eq_true (by omega), show stripe 0 ((k+1 : Nat) : Int) = false from decide_eq_false (by omega),
+        show stripe 0 ((k+2 : Nat) : Int) = true from decide_eq_true (by omega)]
+      rfl
+
+/-- **The same readings** in two rows for `4 j + 2` ticks, if the column is the same and the neighbor was black for `cost j - 1` ticks before
+(`Rule30IgnitionRelay.transfer`). -/
+theorem Held.same {y : Int → Bool} {s j : Nat} (hc : cost j ≤ s+1) (h : Held z s E) (h' : Held y s E')
+    (col : ∀ n, side y (E'+n) 0 = side z (E+n) 0) {n : Nat} (hn : n ≤ 4*j+1) : side y (E'+n) 1 = side z (E+n) 1 := by
+  have e := h.early; have e' := h'.early
+  have := transfer (x := z) (y := y) (m := 0) (a := E-s) (b := E'-s) (s := s) (j := j) (fun i => by
+      show side z (E-s+i) 0 = side y (E'-s+i) 0
+      by_cases hi : i < s
+      · rw [h.white _ (by omega) (by omega), h'.white _ (by omega) (by omega)]
+      · have := col (i-s)
+        rw [show E'+(i-s) = E'-s+i by omega, show E+(i-s) = E-s+i by omega] at this
+        exact this.symm)
+    (h.black _ (by omega) (by omega)) (h'.black _ (by omega) (by omega)) (fun i hi => h.white _ (by omega) (by omega)) hc (s+n) (by omega)
+  rw [show E-s+(s+n) = E+n by omega, show E'-s+(s+n) = E'+n by omega] at this
+  exact this.symm
+
+/-- After a block of at most `2 n` ticks the neighbor is black again at most `2 n` ticks later, as beside the ideal stripe. -/
+theorem Block.soon {n s : Nat} (hN : N ≤ 2*n) (hc : cost n ≤ s+1) (hR : 2*n+1 ≤ R) (b : Block (side z · 0) N R E l E') (h : Held z s E) :
+    ∃ i, i ≤ 2*n ∧ side z (E+l+1+i) 1 = true := by
+  have hl := b.short; have hlong := b.long; have he := h.early
+  obtain ⟨c1, c0⟩ := realize (stripe 0) fun t => side z (E-s+t) 0
+  generalize conf (stripe 0) (fun t => side z (E-s+t) 0) = y at c0 c1
+  have c0 : ∀ t, side y t 0 = side z (E-s+t) 0 := c0
+  have white : ∀ t, t < s → side y t 0 = false := fun t ht => by rw [c0, h.white _ (by omega) (by omega)]
+  have ahead := stripe_ahead (y := y) (s := s) (fun k hk => c1 (k : Int) (by omega)) white
+  have hy : Held y s s := ⟨Nat.le_refl _, fun t _ ht => white t ht, fun t _ ht => ahead t 1 (Nat.le_refl _) (by omega)⟩
+  have col : ∀ n, side y (s+n) 0 = side z (E+n) 0 := fun n => by rw [c0, show E-s+(s+n) = E+n by omega]
+  refine Classical.byContradiction fun no => ?_
+  have row := black_row (y := side y) (b := s+l) (j := 2*n) (side_east y) (by rw [col]; exact b.last)
+    (fun i hi => by rw [show s+l+1+i = s+(l+1+i) by omega, col]; exact b.after _ (by omega) (by omega)) fun i hi => by
+      rw [show s+l+1+i = s+(l+1+i) by omega, h.same hc hy col (by omega), show E+(l+1+i) = E+l+1+i by omega]
+      cases c : side z (E+l+1+i) 1
+      · rfl
+      · exact absurd ⟨i, hi, c⟩ no
   rcases Nat.mod_two_eq_zero_or_one l with e | e
-  · -- one tick later the row is white, and the stripe has a black cell there
-    have c := side_east z (E+l) (l+2)
-    rw [row (l+3) (by omega) (by omega) (l+2) (by omega), row (l+3) (by omega) (by omega) (l+2+1) (by omega), Nat.add_assoc E l 1,
-      h.ahead (m := (l+2)/2) (by omega) (by omega) (by omega), show stripe 0 ((l+2+1 : Nat) : Int) = true from decide_eq_true (by omega)] at c
-    simp at c
-  · have c := row (l+1) (by omega) (by omega) (l+1) (Nat.le_refl _)
-    rw [h.ahead (m := (l+1)/2) (by omega) (by omega) (by omega)] at c
-    have := of_decide_eq_true c
-    omega
+  · have := (row (l+2) (by omega)).symm.trans (ahead (s+l) (l+2) (by omega) (by omega))
+    rw [show stripe 0 ((l+2 : Nat) : Int) = false from decide_eq_false (by omega)] at this
+    cases this
+  · have := (row (l+1) (by omega)).symm.trans (ahead (s+l) (l+1) (by omega) (by omega))
+    rw [show stripe 0 ((l+1 : Nat) : Int) = false from decide_eq_false (by omega)] at this
+    cases this
 
 /-- It is then black long enough at the end of the next white run too. -/
-theorem Block.held_again {n a : Nat} (hn : N ≤ 2*n) (ha : 7*n+1 ≤ a) (hR : a+2*n+1 ≤ R) (b : Block (side z · 0) N R E l E') (h : Held z a E) :
-    Held z a E' := by
-  obtain ⟨i, hi, _, hb⟩ := b.soon hn ha h (by omega)
+theorem Block.held_again {n s : Nat} (hN : N ≤ 2*n) (hc : cost n ≤ s+1) (hs : 0 < s) (hR : s+2*n ≤ R) (b : Block (side z · 0) N R E l E') (h : Held z s E) :
+    Held z s E' := by
+  obtain ⟨i, hi, hb⟩ := b.soon hN hc (by omega) h
   exact b.held (by omega) hb
 
-/-- The same block `P` ticks later, with a black neighbor before both, has the same readings. -/
-theorem Block.agree {n a P : Nat} (hn : N ≤ 2*n) (ha : 7*n+1 ≤ a) (hR : 2*n+1 ≤ R) (hc : ∀ s, side z (E+P+s) 0 = side z (E+s) 0)
-    (b : Block (side z · 0) N R E l E') (b' : Block (side z · 0) N R (E+P) l (E'+P)) (h : Held z a E) (h' : Held z a (E+P)) {t : Nat}
-    (h1 : E ≤ t) (h2 : t < E') : side z (t+P) 1 = side z t 1 := by
+/-- `7 n + 1` ticks are always enough. -/
+theorem cost_le (n : Nat) : 2 ≤ cost n ∧ cost n ≤ 7*n+2 := by unfold cost; omega
+
+/-- The same block `P` ticks later has the same readings, if the neighbor is black by offset `D` after both. -/
+theorem Block.agree {P s j D : Nat} (hc : cost j ≤ s+1) (hj : N+D ≤ 4*j+1) (col : ∀ n, side z (E+P+n) 0 = side z (E+n) 0)
+    (b : Block (side z · 0) N R E l E') (b' : Block (side z · 0) N R (E+P) l (E'+P)) (h : Held z s E) (h' : Held z s (E+P))
+    (d : ∃ i, i ≤ D ∧ side z (E+l+1+i) 1 = true) {t : Nat} (h1 : E ≤ t) (h2 : t < E') : side z (t+P) 1 = side z t 1 := by
   have hl := b.short
-  by_cases hh : t < E+2*n
-  · have := h.agree_near ha h' hc (t-E) ((t-E+1)/2) (by omega) (by omega) (by omega) 1 (by omega)
+  have same : ∀ n, n ≤ 4*j+1 → side z (E+P+n) 1 = side z (E+n) 1 := fun n hn => h.same hc h' col hn
+  by_cases ht : t ≤ E+(4*j+1)
+  · have := same (t-E) (by omega)
     rwa [show E+P+(t-E) = t+P by omega, show E+(t-E) = t by omega] at this
-  by_cases hh' : t ≤ E+4*n
-  · have := h.agree ha h' hc (t-(E+2*n)) 1 (by omega)
-    rwa [show E+P+2*n+(t-(E+2*n)) = t+P by omega, show E+2*n+(t-(E+2*n)) = t by omega] at this
-  have black : ∀ {E E'}, Block (side z · 0) N R E l E' → Held z a E → ∀ t, E+4*n < t → t < E' → side z t 1 = true := fun {E E'} b h t h1 h2 => by
-    obtain ⟨i, _, hi, hb⟩ := b.soon hn ha h hR
-    have := side_stays hb (t-(E+l+1+i)) fun k hk => b.after _ (by omega) (by omega)
-    rwa [show E+l+1+i+(t-(E+l+1+i)) = t by omega] at this
-  rw [black b h t (by omega) h2, black b' h' (t+P) (by omega) (by omega)]
+  obtain ⟨i, hi, hb⟩ := d
+  have hb' : side z (E+P+l+1+i) 1 = true := by
+    have := same (l+1+i) (by omega)
+    rw [show E+P+(l+1+i) = E+P+l+1+i by omega, show E+(l+1+i) = E+l+1+i by omega, hb] at this; exact this
+  have a1 := side_stays hb (t-(E+l+1+i)) fun k hk => b.after _ (by omega) (by omega)
+  have a2 := side_stays hb' (t-(E+l+1+i)) fun k hk => b'.after _ (by omega) (by omega)
+  rw [show E+l+1+i+(t-(E+l+1+i)) = t by omega] at a1
+  rw [show E+P+l+1+i+(t-(E+l+1+i)) = t+P by omega] at a2
+  rw [a1, a2]
 
 end
 
@@ -680,7 +695,7 @@ theorem Block.held_shift {a a' m H W : Nat} (b : Block (side z · 0) N R E l E')
     (cl : Clears (N-2*m) H W) (hR : 2*m+W+a' ≤ R) (hR' : 2*m+1+a' ≤ R) : Held z a' E' := by
   have hl := b.short; have hE := b.early; have hlong := b.long; have he := h.early
   by_cases hm : l < 2*m
-  · obtain ⟨i, hi, _, hb⟩ := Block.soon (N := l+1) (n := m) (by omega) (by omega) { b with short := by omega } h (by omega)
+  · obtain ⟨i, hi, hb⟩ := Block.soon (N := l+1) (n := m) (by omega) (by have := cost_le m; omega) (by omega) { b with short := by omega } h
     exact b.held (by omega) hb
   obtain ⟨i, hi, hb⟩ : ∃ i, i ≤ 2*m+W ∧ side z (E+l+1+i) 1 = true := Classical.byContradiction fun hno => by
     have row := black_row (j := 2*m+W) (side_east z) b.last (fun i hi => b.after _ (by omega) (by omega)) fun i hi => by
@@ -721,7 +736,7 @@ theorem Block.held_of_edge {n : Nat} (hn : N ≤ 2*n) (hd : N+7*n ≤ 25979) (hR
   have no1 : ∀ i, i ≤ R-(7*n+1) → side z (E-R+i) 1 = false := fun i hi => by
     cases c : side z (E-R+i) 1
     · rfl
-    · refine absurd (b.held_again hn (Nat.le_refl _) (by omega) ⟨by omega, fun t _ _ => b.before t (by omega) (by omega), fun t _ _ => ?_⟩) no
+    · refine absurd (b.held_again hn (cost_le n).2 (by omega) (by omega) ⟨by omega, fun t _ _ => b.before t (by omega) (by omega), fun t _ _ => ?_⟩) no
       have := side_stays c (t-(E-R+i)) fun k hk => b.before _ (by omega) (by omega)
       rwa [show E-R+i+(t-(E-R+i)) = t by omega] at this
   have no2 : ∀ i, i ≤ R-(7*n+1) → side z (E+l+1+i) 1 = false := fun i hi => by
@@ -943,7 +958,7 @@ theorem black_climb {N n R H : Nat} {W : Nat → Nat} (hn : N ≤ 2*n) (hH : 2 �
       fun t _ _ => h.black t (by omega) (by omega)⟩) fun {z E l E'} b h => ?_
     by_cases top : 7*n+1 ≤ H+7*(m+1)
     · rw [Nat.min_eq_left (by omega)] at h ⊢
-      exact b.held_again hn (Nat.le_refl _) (by omega) h
+      exact b.held_again hn (cost_le n).2 (by omega) (by omega) h
     · have := hR (m+1) (by omega)
       exact b.held_shift (m := m+1) h hH (by omega) (cl _ (by omega) (by omega)) (by omega) (by omega)
 
@@ -1021,53 +1036,143 @@ private theorem gaps_list {N R : Nat} : ∀ bs : List (Nat × List Bool), (∀ b
       · rw [show r+(u.length+a)+l = r+(u.length+(a+l)) by omega, get, app_right, q]
       · rw [show r+(u.length+a)+l+1+t = r+(u.length+(a+l+1+t)) by omega, get, app_right, s t ht]
 
-/-- Every list of blocks `0^r u` with `|u| ≤ N` and `r ≥ R` is excluded, if no repeating column satisfies `Gaps` with `N` and `R`. -/
-theorem excluded_of_gaps {N R : Nat} (no : ∀ {x : Nat → Int → Bool} {i lo : Int} {G : Int → Bool → Bool → Bool}, Row x i lo G →
-      ∀ {T P : Nat}, 0 < P → (∀ t, T ≤ t → x (t+P) i = x t i) → Gaps (x · i) N R T → False) (h0 : 0 < R)
-    (bs : List (Nat × List Bool)) (hne : bs ≠ []) (hbs : ∀ b, b ∈ bs → R ≤ b.1 ∧ b.2.length ≤ N) :
-    Excluded (bs.flatMap fun b => padded b.1 b.2) := fun x i lo G r ⟨T, hT⟩ => by
+/-- The cells of an ending, read backwards from its last black cell. -/
+def fromLast (u : List Bool) (q : Nat) : Bool := (u.reverse.dropWhile (! ·)).getD q false
+
+/-- If the cell `c` of `u` is its last black cell, `fromLast u` reads `u` backwards from there. -/
+theorem fromLast_eq {u : List Bool} {c : Nat} (hc : u.getD c false = true) (hw : ∀ s, u.getD (c+1+s) false = false) (q : Nat) :
+    fromLast u q = if q ≤ c then u.getD (c-q) false else false := by
+  have hl : c < u.length := Nat.lt_of_not_le fun h => by rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none h] at hc; cases hc
+  have e : u = u.take c ++ true :: List.replicate (u.length-(c+1)) false := by
+    apply List.ext_getElem?
+    intro i
+    by_cases h1 : i < c
+    · rw [List.getElem?_append_left (by simp; omega), List.getElem?_take_of_lt h1]
+    rw [List.getElem?_append_right (by simp; omega), List.length_take, Nat.min_eq_left (by omega)]
+    by_cases h2 : i = c
+    · subst h2
+      rw [Nat.sub_self, List.getElem?_cons_zero, List.getElem?_eq_getElem hl]
+      rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hl] at hc
+      exact congrArg some hc
+    · rw [show i-c = i-(c+1)+1 by omega, List.getElem?_cons_succ]
+      by_cases h3 : i < u.length
+      · have := hw (i-(c+1))
+        rw [show c+1+(i-(c+1)) = i by omega, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h3] at this
+        rw [List.getElem?_eq_getElem h3, List.getElem?_replicate, ite_eq_left (by omega)]
+        exact congrArg some this
+      · rw [List.getElem?_eq_none (by omega), List.getElem?_eq_none (by simp; omega)]
+  have hd : u.reverse.dropWhile (! ·) = true :: (u.take c).reverse := by
+    conv => lhs; rw [e]
+    simp
+  rw [fromLast, hd]
+  cases q with
+  | zero => simpa using hc.symm
+  | succ q =>
+    rw [List.getD_cons_succ, List.getD_eq_getElem?_getD]
+    by_cases h : q+1 ≤ c
+    · rw [ite_eq_left h, List.getElem?_reverse (by simp; omega), List.length_take, Nat.min_eq_left (by omega), List.getElem?_take_of_lt (by omega),
+        List.getD_eq_getElem?_getD, show c-1-q = c-(q+1) by omega]
+    · rw [ite_eq_right h, List.getElem?_eq_none (by simp; omega)]; rfl
+
+/-- The block that holds a position of the list. -/
+theorem block_at : ∀ (bs : List (Nat × List Bool)) (a : Nat), a < (bs.flatMap fun b => padded b.1 b.2).length →
+    ∃ pre b post c, bs = pre ++ b :: post ∧ c < (padded b.1 b.2).length ∧ a = (pre.flatMap fun b => padded b.1 b.2).length+c
+  | [], a, h => by simp at h
+  | b :: bs, a, h => by
+    by_cases hb : a < (padded b.1 b.2).length
+    · exact ⟨[], b, bs, a, rfl, hb, by simp⟩
+    · rw [List.flatMap_cons, List.length_append] at h
+      obtain ⟨pre, b', post, c, e, hc, ha⟩ := block_at bs (a-(padded b.1 b.2).length) (by omega)
+      exact ⟨b :: pre, b', post, c, by rw [e]; rfl, hc, by rw [List.flatMap_cons, List.length_append]; omega⟩
+
+/-- A black cell of the list with `R` white cells after it is the last black cell of one of the endings. -/
+theorem end_reads {N R : Nat} {bs : List (Nat × List Bool)} (hbs : ∀ b, b ∈ bs → R ≤ b.1 ∧ b.2.length ≤ N) (hN : N ≤ R+1) {a : Nat}
+    (ha : a < (bs.flatMap fun b => padded b.1 b.2).length) (h1 : (bs.flatMap fun b => padded b.1 b.2).getD a false = true)
+    (h2 : ∀ s, s < R → a+1+s < (bs.flatMap fun b => padded b.1 b.2).length → (bs.flatMap fun b => padded b.1 b.2).getD (a+1+s) false = false) :
+    R ≤ a ∧ ∃ b, b ∈ bs ∧ ∀ q, q ≤ R → (bs.flatMap fun b => padded b.1 b.2).getD (a-q) false = fromLast b.2 q := by
+  obtain ⟨pre, b, post, c, e, hc, rfl⟩ := block_at bs a ha
+  have hb : b ∈ bs := by rw [e]; simp
+  obtain ⟨r1, r2⟩ := hbs b hb
+  rw [padded, List.length_append, List.length_replicate] at hc
+  have get : ∀ i, i < b.1+b.2.length → (bs.flatMap fun b => padded b.1 b.2).getD ((pre.flatMap fun b => padded b.1 b.2).length+i) false =
+      if i < b.1 then false else b.2.getD (i-b.1) false := fun i hi => by
+    rw [e, List.flatMap_append, List.flatMap_cons, List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega), Nat.add_sub_cancel_left,
+      List.getElem?_append_left (by rw [padded, List.length_append, List.length_replicate]; exact hi), padded]
+    split
+    · rename_i h; rw [List.getElem?_append_left (by simpa using h), List.getElem?_replicate, ite_eq_left h]; rfl
+    · rename_i h; rw [List.getElem?_append_right (by simpa using h), List.length_replicate, ← List.getD_eq_getElem?_getD]
+  have len : (pre.flatMap fun b => padded b.1 b.2).length+(b.1+b.2.length) ≤ (bs.flatMap fun b => padded b.1 b.2).length := by
+    rw [e, List.flatMap_append, List.flatMap_cons, List.length_append, List.length_append, padded, List.length_append, List.length_replicate]; omega
+  have hc1 : b.1 ≤ c := Nat.le_of_not_lt fun h => by rw [get c hc, ite_eq_left h] at h1; cases h1
+  rw [get c hc, ite_eq_right (by omega)] at h1
+  have white : ∀ s, b.2.getD (c-b.1+1+s) false = false := fun s => by
+    by_cases hs : c-b.1+1+s < b.2.length
+    · have := h2 s (by omega) (by omega)
+      rw [show (pre.flatMap fun b => padded b.1 b.2).length+c+1+s = (pre.flatMap fun b => padded b.1 b.2).length+(c+1+s) by omega,
+        get _ (by omega), ite_eq_right (by omega), show c+1+s-b.1 = c-b.1+1+s by omega] at this
+      exact this
+    · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega)]; rfl
+  refine ⟨by omega, b, hb, fun q hq => ?_⟩
+  rw [fromLast_eq h1 white, show (pre.flatMap fun b => padded b.1 b.2).length+c-q = (pre.flatMap fun b => padded b.1 b.2).length+(c-q) by omega,
+    get _ (by omega)]
+  by_cases h : q ≤ c-b.1
+  · rw [ite_eq_right (by omega), ite_eq_left h, show c-q-b.1 = c-b.1-q by omega]
+  · rw [ite_eq_left (by omega), ite_eq_right h]
+
+/-- A column that repeats the list has a period, `Gaps`, and every late black tick before `R` white ticks is the end of one of the blocks. -/
+theorem of_word {c : Nat → Bool} {T N R : Nat} {bs : List (Nat × List Bool)} (hne : bs ≠ []) (h0 : 0 < R)
+    (hbs : ∀ b, b ∈ bs → R ≤ b.1 ∧ b.2.length ≤ N)
+    (hT : ∀ t, T ≤ t → c t = (bs.flatMap fun b => padded b.1 b.2).getD ((t-T) % (bs.flatMap fun b => padded b.1 b.2).length) false) :
+    ∃ P, 0 < P ∧ (∀ t, T ≤ t → c (t+P) = c t) ∧ Gaps c N R T ∧ (N ≤ R+1 → ∀ e, T ≤ e → c e = true → (∀ s, s < R → c (e+1+s) = false) →
+      T+R ≤ e ∧ ∃ b, b ∈ bs ∧ ∀ q, q ≤ R → c (e-q) = fromLast b.2 q) := by
   obtain ⟨h1, h2, h3⟩ := gaps_list bs hbs
-  generalize hw : (bs.flatMap fun b => padded b.1 b.2) = w at h1 h2 h3 hT
+  have ends := @end_reads N R bs hbs
+  generalize hw : (bs.flatMap fun b => padded b.1 b.2) = w at h1 h2 h3 hT ends
   have hwR : R ≤ w.length := by
     cases bs with
     | nil => exact absurd rfl hne
     | cons b bs =>
       have := (hbs b (by simp)).1
       rw [← hw]; simp [padded]; omega
-  have read : ∀ m a, a < w.length+R →
-      x (T+w.length*m+a) i = (w ++ List.replicate R false).getD a false := fun m a ha => by
+  have read : ∀ m a, a < w.length+R → c (T+w.length*m+a) = (w ++ List.replicate R false).getD a false := fun m a ha => by
     rw [hT _ (by omega), show T+w.length*m+a-T = a+w.length*m by omega, Nat.add_mul_mod_self_left]
     by_cases haw : a < w.length
     · rw [Nat.mod_eq_of_lt haw, app_left haw]
     · obtain ⟨s, rfl⟩ : ∃ s, a = w.length+s := ⟨a-w.length, by omega⟩
       rw [app_right, rep, Nat.add_mod_left, Nat.mod_eq_of_lt (by omega), ← app_left (b := List.replicate R false) (by omega),
         h1 s (by omega)]
-  refine no r (P := w.length) (T := T) (by omega) (fun t ht => ?_) fun t ht hb => ?_
+  have place : ∀ t, T ≤ t → ∃ m a, a < w.length ∧ t = T+w.length*m+a := fun t ht =>
+    ⟨(t-T)/w.length, (t-T)%w.length, Nat.mod_lt _ (by omega), by have := Nat.div_add_mod (t-T) w.length; omega⟩
+  refine ⟨w.length, by omega, fun t ht => ?_, fun t ht hb => ?_, fun hN e he hb hs => ?_⟩
   · rw [hT _ (by omega), hT _ ht, show t+w.length-T = t-T+w.length by omega, Nat.add_mod_right]
-  · have dm := Nat.div_add_mod (t-T) w.length
-    have lt := Nat.mod_lt (t-T) (show 0 < w.length by omega)
-    have ht' : t = T+w.length*((t-T)/w.length)+(t-T)%w.length := by omega
-    generalize (t-T)/w.length = m at ht' dm
-    generalize (t-T)%w.length = a at ht' dm lt
-    subst ht'
-    have hb : x (T+w.length*m+a) i = true := hb
+  · obtain ⟨m, a, ha, rfl⟩ := place t ht
     rw [read m a (by omega)] at hb
     obtain ⟨l, hl, p, q, s⟩ := h3 a hb
     rw [List.length_append, List.length_replicate] at q
     refine ⟨l, hl, ?_, fun k hk => ?_⟩
-    · show x (T+w.length*m+a+l) i = true
-      rw [Nat.add_assoc, read m _ (by omega), p]
-    · show x (T+w.length*m+a+l+1+k) i = false
-      rw [show T+w.length*m+a+l+1+k = T+w.length*m+(a+l+1+k) by omega, read m _ (by omega), s k hk]
+    · rw [Nat.add_assoc, read m _ (by omega), p]
+    · rw [show T+w.length*m+a+l+1+k = T+w.length*m+(a+l+1+k) by omega, read m _ (by omega), s k hk]
+  · obtain ⟨m, a, ha, rfl⟩ := place e he
+    rw [read m a (by omega), app_left ha] at hb
+    obtain ⟨h, b, hm, f⟩ := ends hN ha hb fun s h h' => by
+      have := hs s h
+      rwa [show T+w.length*m+a+1+s = T+w.length*m+(a+1+s) by omega, read m _ (by omega), app_left h'] at this
+    refine ⟨by omega, b, hm, fun q hq => ?_⟩
+    rw [← f q hq, show T+w.length*m+a-q = T+w.length*m+(a-q) by omega, read m _ (by omega), app_left (by omega)]
+
+/-- Every list of blocks `0^r u` with `|u| ≤ N` and `r ≥ R` is excluded, if no repeating column satisfies `Gaps` with `N` and `R`. -/
+theorem excluded_of_gaps {N R : Nat} (no : ∀ {x : Nat → Int → Bool} {i lo : Int} {G : Int → Bool → Bool → Bool}, Row x i lo G →
+      ∀ {T P : Nat}, 0 < P → (∀ t, T ≤ t → x (t+P) i = x t i) → Gaps (x · i) N R T → False) (h0 : 0 < R)
+    (bs : List (Nat × List Bool)) (hne : bs ≠ []) (hbs : ∀ b, b ∈ bs → R ≤ b.1 ∧ b.2.length ≤ N) :
+    Excluded (bs.flatMap fun b => padded b.1 b.2) := fun x i _ _ r ⟨_, hT⟩ =>
+  have ⟨_, hP, per, gaps, _⟩ := of_word (c := (x · i)) hne h0 hbs hT
+  no r hP per gaps
 
 private theorem split_last : ∀ l : List Bool, true ∈ l → ∃ k q, l = List.replicate k false ++ true :: q ∧ l.dropWhile (! ·) = true :: q
   | true :: l, _ => ⟨0, l, by simp, by simp⟩
   | false :: l, h => by
     obtain ⟨k, q, e, d⟩ := split_last l (by simpa using h)
     exact ⟨k+1, q, by rw [e, List.replicate_succ, List.cons_append], by simpa using d⟩
-
-/-- The cells of an ending, read backwards from its last black cell. -/
-def fromLast (u : List Bool) (q : Nat) : Bool := (u.reverse.dropWhile (! ·)).getD q false
 
 private theorem block_end {N R : Nat} {bs : List (Nat × List Bool)} (hbs : ∀ b, b ∈ bs → R ≤ b.1 ∧ b.2.length ≤ N) {b : Nat × List Bool}
     (hb : b ∈ bs) (black : true ∈ b.2) :
@@ -1168,7 +1273,7 @@ theorem excluded_of_black {N n R : Nat} (hn : N ≤ 2*n) (hR : 2*n+1 ≤ R) (g :
     (bs : List (Nat × List Bool)) (hne : bs ≠ []) (hbs : ∀ b, b ∈ bs → R ≤ b.1 ∧ b.2.length ≤ N) :
     Excluded (bs.flatMap fun b => padded b.1 b.2) :=
   excluded_of_gaps (fun r _ _ hP per gaps => not_gaps_of r g
-    (fun hc b b' h h' _ h1 h2 _ => b.agree hn (Nat.le_refl _) hR hc b' h h' h1 h2) hP per gaps) (by omega) bs hne hbs
+    (fun hc b b' h h' _ h1 h2 _ => b.agree (j := n) (cost_le n).2 (D := 2*n) (by omega) hc b' h h' (b.soon hn (cost_le n).2 hR h) h1 h2) hP per gaps) (by omega) bs hne hbs
 
 /-- **From `Clears` to an exclusion**, with `n = ⌈N / 2⌉`: the white runs must be long enough for every step of the climb. -/
 theorem excluded_of_clears {N R H : Nat} {W : Nat → Nat} (hN : 0 < N) (hH : 2 ≤ H) (cl : ∀ k, 0 < k → k ≤ N → Clears k H (W k))
@@ -1190,6 +1295,7 @@ theorem excluded_medium_blocks {N : Nat} (hN : N ≤ 5770) (bs : List (Nat × Li
     (hbs : ∀ b, b ∈ bs → 44*N+200 ≤ b.1 ∧ b.2.length ≤ N) : Excluded (bs.flatMap fun b => padded b.1 b.2) :=
   excluded_of_gaps (fun r _ _ hP per gaps => not_gaps_of r (S := fun z E => Held z (7*((N+1)/2)+1) E)
     (.base fun b => b.held_of_edge (n := (N+1)/2) (by omega) (by omega) (by omega))
-    (fun hc b b' h h' _ h1 h2 _ => b.agree (n := (N+1)/2) (by omega) (Nat.le_refl _) (by omega) hc b' h h' h1 h2) hP per gaps) (by omega) bs hne hbs
+    (fun hc b b' h h' _ h1 h2 _ => b.agree (j := (N+1)/2) (cost_le _).2 (D := 2*((N+1)/2)) (by omega) hc b' h h'
+      (b.soon (by omega) (cost_le _).2 (by omega) h) h1 h2) hP per gaps) (by omega) bs hne hbs
 
 end Ruliology.CellularAutomata.Rule30LinearWhitePadding

@@ -8,28 +8,32 @@ public import Ruliology.CellularAutomata.Rule30ForbiddenSuffix
 # Endings of every length
 
 The bounds of `Rule30LinearWhitePadding` stop at endings of `1000000` cells, because they need the rows before a wide black row at every
-depth. Here there is no limit on the length. One condition on the last cells of one ending takes its place.
+depth. Here there is no limit on the length. A condition on the last cells of the endings takes its place: no row that is black on `B + 1` cells can
+stand beside the last black cell of the ending (`NoBlackRow B u`).
 
-**A repeating list of blocks `0^r u` is excluded if every `u` has at most `N` cells, every `r` is at least
-`7 ⌈N / 2⌉ + 1 + max B (2 ⌈N / 2⌉ + 1)`, and no row that is black on `B + 1` cells can stand beside the last black cell of one of the `u`**
-(`excluded_every_length`, `NoBlackRow`), for all `N` and all `B`. The other endings and all white runs are free. `excluded_tail` is the case of
-one block. The result holds in every column of every row with a leftmost black cell, and beside the mixtures of rules of `Rule30StripTrees`.
+A repeating list of blocks `0^r u`, every `u` with at most `N` cells, is excluded in two cases, for all `N` and all `B`.
+
+* **All endings meet the condition**, and every `r` is at least `(41 N + 67 B + 230) / 26` (`excluded_all_endings`).
+* **One ending meets the condition**, and every `r` is at least `(54 N + 128) / 13`, for `N ≥ B` (`excluded_every_length`).
+
+The theorems have the exact numbers, with `cost` from `Rule30IgnitionRelay`. `excluded_tail` is the case of one block, with the smaller of both bounds
+(`need`). The results hold in every column of every row with a leftmost black cell, and beside the mixtures of rules of `Rule30StripTrees`.
 
 **The condition is a finite check on the last cells.** For one ending it is the condition of `Rule30ForbiddenSuffix` in another form: a row that is
 black on the cells `0, …, K` is white on the cells `1, …, K` one tick later. So every suffix that passes the check there can be used here, after any
 word (`noBlackRow_of_forbidden`, `excluded_suffix`), for instance `011`, `001001` and `111001` of `Rule30SuffixFamilies`.
-`Rule30ForbiddenSuffix` needs `10 N + 11` and `K + 9 N + 9` white ticks and one repeating block; here it is `9 N / 2 + 2` for
-even `N ≥ B`, and one such ending among any others is enough. For endings in `011`, `Rule30IgnitionRelay` needs fewer white ticks.
+`Rule30ForbiddenSuffix` needs `10 N + 11` and `K + 9 N + 9` white ticks and one repeating block. For endings in `011`, `Rule30IgnitionRelay` has
+a smaller constant.
 
 Few endings fail. Of the `2 ^ 20` words of 21 cells that end with a black cell, only `48` can stand beside a row that is black on 119 cells
 (`noBlackRow_of_safe` with `B = 118`, checked in `Rule30Certificates/RiskyEndings`).
 
 **Proof.** After such an ending the neighbor is black at most `B` ticks later (otherwise the row would be black on `B + 1` cells) and stays
-black until the white run ends. From then on no help is needed: if the neighbor was black for `7 ⌈N / 2⌉ + 1` ticks before a block, it is black
-again at most `2 ⌈N / 2⌉ + 1` ticks after it (`Block.soon`), whatever the ending is, and so on for ever (`Block.held_again`). The readings depend on
-the blocks only, and masked Jen excludes the column (`not_gaps_from`).
-
-For the other endings of more than `1000000` cells there is no linear bound here.
+black until the white run ends. Two rows with the same column and a neighbor that was black for `cost j - 1` ticks have the same readings for
+`4 j + 2` more ticks (`Held.same`, from `Rule30IgnitionRelay.transfer`). If all endings meet the condition, this covers the block and the ticks until the
+neighbor is black again. If only one does, a row with the stripe `1010…` beside the same column is compared first: there the neighbor is black
+again at most `2 ⌈N / 2⌉` ticks after every block, because the block reaches only `N` cells (`Block.soon`), and so on for ever (`Block.held_again`).
+The readings depend on the blocks only (`Block.agree`), and masked Jen excludes the column (`not_gaps_from`).
 -/
 
 @[expose] public section
@@ -39,6 +43,7 @@ namespace Ruliology.CellularAutomata.Rule30EndingsOfEveryLength
 open Rule30StripTrees Rule30LinearWhitePadding
 open Rule30Certificates.LinearWhitePadding (code)
 open Rule30Certificates.RiskyEndings
+open Rule30IgnitionRelay (cost)
 
 /-! ### The check -/
 
@@ -211,35 +216,85 @@ theorem held_after {z : Int → Bool} {e E a B R : Nat} {u : List Bool} (he : B 
   have := side_stays hb (t-(e+1+i)) fun k hk => hw _ (by omega) (by omega)
   rwa [show e+1+i+(t-(e+1+i)) = t by omega] at this
 
-/-- **Endings of every length.** A list of blocks `0^r u` is excluded if every `u` has at most `N` cells, every `r` is at least
-`7 ⌈N / 2⌉ + 1 + max B (2 ⌈N / 2⌉ + 1)`, and no row that is black on `B + 1` cells can stand beside the last black cell of one `u`. -/
+/-- **Endings of every length, one condition.** A list of blocks `0^r u` is excluded if every `u` has at most `N` cells, no row that is black on `B + 1`
+cells can stand beside the last black cell of one `u`, and every `r` is at least `cost n - 1 + max B (2 n)` with `n = ⌈N / 2⌉`. That is at most
+`(54 N + 128) / 13` for `N ≥ B`. -/
 theorem excluded_every_length {N B : Nat} {bs : List (Nat × List Bool)}
-    (hbs : ∀ b, b ∈ bs → 7*((N+1)/2)+1+max B (2*((N+1)/2)+1) ≤ b.1 ∧ b.2.length ≤ N)
+    (hbs : ∀ b, b ∈ bs → cost ((N+1)/2)-1+max B (2*((N+1)/2)) ≤ b.1 ∧ b.2.length ≤ N)
     (one : ∃ b, b ∈ bs ∧ NoBlackRow B b.2) : Excluded (bs.flatMap fun b => padded b.1 b.2) := by
   obtain ⟨b, hb, safe⟩ := one
   have black : true ∈ b.2 := safe.1
-  generalize hR : 7*((N+1)/2)+1+max B (2*((N+1)/2)+1) = R at hbs
+  have c2 : 2 ≤ cost ((N+1)/2) := by unfold cost; omega
+  generalize hR : cost ((N+1)/2)-1+max B (2*((N+1)/2)) = R at hbs
   refine excluded_of_one hb black (fun {x i lo G} r {T P} hP per gaps ⟨e, he, e1, e2, e3⟩ => ?_) (by omega) hbs
-  refine not_gaps_from r (S := fun z E => Held z (7*((N+1)/2)+1) E) (fun z hz _ => ?_) (fun b hs => b.held_again (n := (N+1)/2) (by omega) (Nat.le_refl _) (by omega) hs)
-    (fun hc b b' hs hs' _ h1 h2 _ => b.agree (n := (N+1)/2) (by omega) (Nat.le_refl _) (by omega) hc b' hs hs' h1 h2) hP per gaps
-  have per : ∀ t, T ≤ t → side z (t+P) 0 = side z t 0 := fun t ht => by rw [hz, hz, per t ht]
-  have e1 : side z e 0 = true := by rw [hz]; exact e1
-  have e2 : ∀ s, s < R → side z (e+1+s) 0 = false := fun s hs => by rw [hz]; exact e2 s hs
-  have e3 : ∀ q, q ≤ B → side z (e-q) 0 = fromLast b.2 q := fun q hq => by rw [hz]; exact e3 q (by omega)
-  obtain ⟨E, h1, h2, h3⟩ := next_black (c := (side z · 0)) hP per (by omega) e1 e2
-  refine ⟨E, by omega, fun t _ _ => h3 t (by omega) (by omega), h2,
-    held_after (e := e) (by omega) e1 h1 h3 (by omega) safe e3,
-    held_after (e := e+P) (R := R) (by omega) ((per e (by omega)).trans e1) (by omega) (fun t p q => ?_) (by omega) safe fun q hq => ?_⟩
-  · have := per (t-P) (by omega)
-    rw [show t-P+P = t by omega] at this
-    exact this.trans (h3 _ (by omega) (by omega))
-  · rw [show e+P-q = e-q+P by omega, per _ (by omega)]; exact e3 q hq
+  refine not_gaps_from r (S := fun z E => Held z (cost ((N+1)/2)-1) E) (fun z hz _ => ?_) (fun b hs => b.held_again (n := (N+1)/2) (by omega) (by omega) (by omega) (by omega) hs)
+    (fun hc b b' hs hs' _ h1 h2 _ => b.agree (j := (N+1)/2) (D := 2*((N+1)/2)) (by omega) (by omega) hc b' hs hs'
+      (b.soon (n := (N+1)/2) (by omega) (by omega) (by omega) hs) h1 h2) hP per gaps
+  · have per : ∀ t, T ≤ t → side z (t+P) 0 = side z t 0 := fun t ht => by rw [hz, hz, per t ht]
+    have e1 : side z e 0 = true := by rw [hz]; exact e1
+    have e2 : ∀ s, s < R → side z (e+1+s) 0 = false := fun s hs => by rw [hz]; exact e2 s hs
+    have e3 : ∀ q, q ≤ B → side z (e-q) 0 = fromLast b.2 q := fun q hq => by rw [hz]; exact e3 q (by omega)
+    obtain ⟨E, h1, h2, h3⟩ := next_black (c := (side z · 0)) hP per (by omega) e1 e2
+    refine ⟨E, by omega, fun t _ _ => h3 t (by omega) (by omega), h2,
+      held_after (e := e) (by omega) e1 h1 h3 (by omega) safe e3,
+      held_after (e := e+P) (R := R) (by omega) ((per e (by omega)).trans e1) (by omega) (fun t p q => ?_) (by omega) safe fun q hq => ?_⟩
+    · have := per (t-P) (by omega)
+      rw [show t-P+P = t by omega] at this
+      exact this.trans (h3 _ (by omega) (by omega))
+    · rw [show e+P-q = e-q+P by omega, per _ (by omega)]; exact e3 q hq
 
-/-- One ending `u` of any length with `NoBlackRow B u`, after at least `7 ⌈|u| / 2⌉ + 1 + max B (2 ⌈|u| / 2⌉ + 1)` white ticks. -/
-theorem excluded_tail {B r : Nat} {u : List Bool} (safe : NoBlackRow B u)
-    (hr : 7*((u.length+1)/2)+1+max B (2*((u.length+1)/2)+1) ≤ r) : Excluded (padded r u) := by
-  have := excluded_every_length (N := u.length) (bs := [(r, u)]) (by simpa using hr) ⟨(r, u), by simp, safe⟩
-  simpa using this
+/-- **Endings of every length, the condition for all endings.** A list of blocks `0^r u` is excluded if every `u` has at most `N` cells and `NoBlackRow B u`, and every `r` is
+at least `cost ⌊(N + B + 2) / 4⌋ - 1 + B`. That is at most `(41 N + 67 B + 230) / 26`. -/
+theorem excluded_all_endings {N B : Nat} {bs : List (Nat × List Bool)} (hne : bs ≠ [])
+    (hbs : ∀ b, b ∈ bs → cost ((N+B+2)/4)-1+B ≤ b.1 ∧ b.2.length ≤ N)
+    (all : ∀ b, b ∈ bs → NoBlackRow B b.2) : Excluded (bs.flatMap fun b => padded b.1 b.2) := fun x i lo G r ⟨T, hT⟩ => by
+  have c2 : N+1 ≤ cost ((N+B+2)/4)-1+B+1 ∧ 2 ≤ cost ((N+B+2)/4) := by unfold cost; omega
+  have hj : N+B ≤ 4*((N+B+2)/4)+1 := by omega
+  generalize (N+B+2)/4 = j at hbs c2 hj
+  generalize hR : cost j-1+B = R at hbs c2
+  obtain ⟨P, hP, per, gaps, ends⟩ := of_word (c := (x · i)) hne (by omega) hbs hT
+  have ends := ends (by omega)
+  -- the neighbor is black at most `B` ticks after every late block
+  let Late : (Int → Bool) → Nat → Prop := fun z E => ∀ e, E ≤ e → side z e 0 = true → (∀ s, s < R → side z (e+1+s) 0 = false) →
+    B ≤ e ∧ ∃ b, b ∈ bs ∧ ∀ q, q ≤ B → side z (e-q) 0 = fromLast b.2 q
+  have soon : ∀ {z E l E'}, Block (side z · 0) N R E l E' → Late z E → ∃ i, i ≤ B ∧ side z (E+l+1+i) 1 = true := fun {z E l E'} b h => by
+    have hlong := b.long
+    obtain ⟨h0, u, hu, f⟩ := h (E+l) (by omega) b.last fun s hs => b.after _ (by omega) (by omega)
+    refine Classical.byContradiction fun no => (all u hu).2 z (E+l) h0 f (black_row (side_east z) b.last (fun i hi => b.after _ (by omega) (by omega)) fun i hi => ?_)
+    cases c : side z (E+l+1+i) 1
+    · rfl
+    · exact absurd ⟨i, hi, c⟩ no
+  refine not_gaps_from r (S := fun z E => Held z (cost j-1) E ∧ Late z E) (fun z hz hb => ?_) (fun b hs => ?_)
+    (fun hc b b' hs hs' _ h1 h2 _ => b.agree (j := j) (D := B) (by omega) hj hc b' hs.1 hs'.1 (soon b hs.2) h1 h2) hP per gaps
+  · have per : ∀ t, T ≤ t → side z (t+P) 0 = side z t 0 := fun t ht => by rw [hz, hz]; exact per t ht
+    have gaps : Gaps (side z · 0) N R T := by simpa only [Gaps, hz] using gaps
+    have late : ∀ E, T ≤ E → Late z E := fun E hE e he h1 h2 => by
+      obtain ⟨a, b, hb, f⟩ := ends e (by omega) (by simpa only [hz] using h1) fun s hs => by simpa only [hz] using h2 s hs
+      exact ⟨by omega, b, hb, fun q hq => by rw [hz]; exact f q (by omega)⟩
+    obtain ⟨a, ha, h1⟩ := hb
+    obtain ⟨l, _, h2, h3⟩ := gaps a ha h1
+    obtain ⟨E, h4, h5, h6⟩ := next_black (c := (side z · 0)) hP per (by omega) h2 h3
+    obtain ⟨l', E', b⟩ := gaps.block hP per (E := E) (by omega) (fun t _ _ => h6 t (by omega) (by omega)) h5
+    have hlong := b.long
+    have b' := b.shift per (by omega)
+    obtain ⟨n, hn, d⟩ := soon b (late _ (by omega))
+    obtain ⟨n', hn', d'⟩ := soon b' (late _ (by omega))
+    exact ⟨E', by omega, fun t _ _ => b.after t (by omega) (by omega), b.next, ⟨b.held (by omega) d, late _ (by omega)⟩,
+      ⟨b'.held (by omega) d', late _ (by omega)⟩⟩
+  · obtain ⟨n, hn, d⟩ := soon b hs.2
+    have hlong := b.long
+    exact ⟨b.held (by omega) d, fun e he => hs.2 e (by omega)⟩
+
+/-- White ticks that are enough for one ending of `N` cells: the smaller of the two bounds. -/
+def need (N B : Nat) : Nat := min (cost ((N+1)/2)-1+max B (2*((N+1)/2))) (cost ((N+B+2)/4)-1+B)
+
+/-- **One ending** `u` of any length with `NoBlackRow B u`, after at least `need |u| B` white ticks. -/
+theorem excluded_tail {B r : Nat} {u : List Bool} (safe : NoBlackRow B u) (hr : need u.length B ≤ r) : Excluded (padded r u) := by
+  have h : Excluded ([(r, u)].flatMap fun b => padded b.1 b.2) := by
+    rcases Nat.le_total (cost ((u.length+1)/2)-1+max B (2*((u.length+1)/2))) (cost ((u.length+B+2)/4)-1+B) with h | h
+    · exact excluded_every_length (N := u.length) (by simpa [need, Nat.min_eq_left h] using hr) ⟨(r, u), by simp, safe⟩
+    · exact excluded_all_endings (N := u.length) (by simp) (by simpa [need, Nat.min_eq_right h] using hr) (by simpa using safe)
+  simpa using h
 
 /-- **The check of `Rule30ForbiddenSuffix` gives the condition**, whatever stands before the suffix: a row that is black on the cells `0, …, K`
 is white on the cells `1, …, K` one tick later. -/
@@ -272,11 +327,11 @@ theorem noBlackRow_of_forbidden {K B : Nat} (lead : List Bool) {suffix : List Bo
   cases black
 
 /-- **Every suffix that passes the check of `Rule30ForbiddenSuffix`**, after any word `lead`: the ending `lead ++ suffix` of `N` cells is excluded
-from `7 ⌈N / 2⌉ + 1 + max B (2 ⌈N / 2⌉ + 1)` white ticks on, where `B` is at least the width `K` of the check and at least `|suffix| - 1`. -/
+from `need N B` white ticks on, where `B` is at least the width `K` of the check and at least `|suffix| - 1`. -/
 theorem excluded_suffix {K B r : Nat} (lead : List Bool) {suffix : List Bool} (last : suffix.getLast? = some true)
     (safe : (Rule30StripCertificates.applyWord K suffix (Rule30StripCertificates.fullSet K)).testBit 0 = false)
     (hK : K ≤ B) (hl : suffix.length ≤ B+1)
-    (hr : 7*(((lead ++ suffix).length+1)/2)+1+max B (2*(((lead ++ suffix).length+1)/2)+1) ≤ r) : Excluded (padded r (lead ++ suffix)) :=
+    (hr : need (lead ++ suffix).length B ≤ r) : Excluded (padded r (lead ++ suffix)) :=
   excluded_tail (noBlackRow_of_forbidden lead last safe hK hl) hr
 
 end Ruliology.CellularAutomata.Rule30EndingsOfEveryLength

@@ -77,9 +77,9 @@ bounds:
 - `101111011` has bound `6` (`Rule30ShieldDiodeMixtures`), other pure black tails `1^k` (`k ≥ 9`) have
   `17`, and all other tails of length `N ≥ 9` use `longTailBound N` (`48` for `N ≤ 10`, linear up to `N = 1000000`), which
   excludes them in every column of every left-finite configuration (`excluded_longTailBound`).
-- A tail of any length `N` that no row black on `B + 1` cells can stand beside is excluded from `7 ⌈N / 2⌉ + 1 + max B (2 ⌈N / 2⌉ + 1)` white ticks
-  on (`Rule30EndingsOfEveryLength`, `paddedBound_le_safe`, `excluded_tailBound`). The bound uses this for the tails that pass the finite check
-  `Safe` there, for `B = 15` or `118`; they are called harmless below.
+- A tail of any length `N` that no row black on `B + 1` cells can stand beside is excluded from `need N B` white ticks on, at most
+  `(41 N + 67 B + 230) / 26` (`Rule30EndingsOfEveryLength`, `paddedBound_le_safe`, `excluded_tailBound`). The bound uses this for the tails that pass
+  the finite check `Safe` there, for `B = 15` or `118`; they are called harmless below.
 - Every tail of `N ≤ 300` cells has `paddedBound u ≤ 17 N / 2 + 38`, and `paddedBound u ≤ 23 N / 2` if `2 ≤ N` (`paddedBound_le_linear`).
 - If a column of a left-finite configuration has a period `P ≤ 3762` from some tick on, every white run there has fewer than `23 P / 25` ticks
   (`white_run_lt_of_period`; `no_period_with_long_white_run` for every `P`).
@@ -1660,7 +1660,7 @@ def level (u : List Bool) : Nat :=
   if Rule30EndingsOfEveryLength.Safe 15 u then 15 else 118
 
 /-- The bound of `Rule30EndingsOfEveryLength` for a harmless tail. -/
-def safeTailBound (u : List Bool) : Nat := 7*((u.length+1)/2)+1+max (level u) (2*((u.length+1)/2)+1)
+def safeTailBound (u : List Bool) : Nat := Rule30EndingsOfEveryLength.need u.length (level u)
 
 /-- The smaller of the two bounds if the tail is harmless, and `longTailBound` otherwise. -/
 def tailBound (u : List Bool) : Nat :=
@@ -1776,7 +1776,8 @@ theorem six_le_paddedBound (u : List Bool) : 6 ≤ paddedBound u := by
     · split
       · omega
       · have := Rule30BlocksBeforeWhite.enough_ge u.length
-        unfold tailBound safeTailBound longTailBound Rule30MixedWhitePadding.white Rule30Certificates.LinearWhitePadding.gap
+        unfold tailBound safeTailBound Rule30EndingsOfEveryLength.need Rule30IgnitionRelay.cost longTailBound Rule30MixedWhitePadding.white
+          Rule30Certificates.LinearWhitePadding.gap
         repeat' split
         all_goals omega
 
@@ -1897,15 +1898,17 @@ theorem paddedBound_le_linear (u : List Bool) (h0 : 1 < u.length) (hN : u.length
   have := Rule30MixedWhitePadding.white_le (N := u.length) (by omega)
   omega
 
-/-- **Every harmless tail of more than eight cells**, of any length: `paddedBound u` is at most `7 ⌈|u| / 2⌉ + 1 + max (level u) (2 ⌈|u| / 2⌉ + 1)`. -/
+/-- **Every harmless tail of more than eight cells**, of any length: `paddedBound u` is at most `need |u| (level u)`. -/
 theorem paddedBound_le_safe (u : List Bool) (h8 : 8 < u.length) (safe : Rule30EndingsOfEveryLength.Safe 118 u = true) :
     paddedBound u ≤ safeTailBound u := by
+  have h : 17 ≤ safeTailBound u := by
+    unfold safeTailBound level Rule30EndingsOfEveryLength.need Rule30IgnitionRelay.cost; split <;> omega
   unfold paddedBound
   rw [ite_eq_right (by omega)]
   split
-  · unfold safeTailBound; omega
+  · omega
   split
-  · unfold safeTailBound; omega
+  · omega
   rw [tailBound, ite_eq_left safe]
   exact Nat.min_le_right _ _
 
