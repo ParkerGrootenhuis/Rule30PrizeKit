@@ -28,6 +28,7 @@ set_option Elab.async false
 
 namespace Ruliology.CellularAutomata.Rule30PeriodThreeBackwardPreimage
 
+open Rule30Realization (evolG)
 open Rule30ZeroBoundary (zrow zrow_inv zrow_wall zrow_shift zrow_det zrow_pivot complete_near_wall FinSupp)
 
 /-- **Left-permutive backward OR identity.** -/
@@ -160,10 +161,6 @@ theorem backward_two_step_forced_at_black (L : Nat → Bool) (t k : Nat)
 theorem wall_backward_forced (L : Nat → Bool) (t : Nat) :
     zrow L t 2 = xor (zrow L (t + 1) 1) (zrow L t 1) := by
   rw [zrow_inv L t 0, zrow_wall, Bool.or_false]
-
-def evolG (g : Bool → Bool → Bool) (x : Int → Bool) : Nat → Int → Bool
-  | 0, p => x p
-  | t + 1, p => xor (evolG g x t (p - 1)) (g (evolG g x t p) (evolG g x t (p + 1)))
 
 /-- **`B1` Barrier Contrast (Rule 90).** Because `g90 b c = c` is bi-permutive, backward sideways
 step `(c_p, c_{p+1}) ↦ c_{p-1}` — AND forward-east step `(c_{p-1}, c_p) ↦ c_{p+1}` — is

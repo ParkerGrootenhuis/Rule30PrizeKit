@@ -19,10 +19,12 @@ Two barriers for proofs of Problem 1.
   differ from the seed somewhere left of `-n`, because the seed's center column is not
   eventually constant, `Rule30Prize.no_column_eventually_constant`.)
 
-**Rules 90, 150 and 210.** Consider `left xor g(center, right)` from a single black cell
-(`run g`), for any `g` with `g 0 0 = 0` and `g 0 1 = 1`; rule 30 is `g = or` (`run30_eq_cell`).
-* `run_not_adjacent`: every such rule is left-permutive with a left edge moving one cell per
-  step, and Jen's adjacent-column theorem holds for it verbatim.
+**Rules 90, 150 and 210.** Consider `left xor g(center, right)` for any `g` with `g 0 0 = 0` and
+`g 0 1 = 1`, from a row with a leftmost black cell (`evolG g x`) or from a single black cell
+(`run g`); rule 30 is `g = or` (`run30_eq_cell`).
+* `evolG_not_neighbors`: every such rule is left-permutive with a left edge moving one cell per
+  step, and Jen's adjacent-column theorem holds for it verbatim. `run_not_adjacent` is the case of
+  a single black cell.
 * `center90`, `center150`, `center210`, `barrier`: for `g = fun _ r => r` (rule 90),
   `g = xor` (rule 150) and `g = fun c r => !c && r` (rule 210, nonlinear and not right-permutive,
   like rule 30) the single-seed center column is eventually constant. So left-permutivity, the
@@ -254,92 +256,94 @@ theorem seed_perturbation (n : Nat) :
   · rw [hreal.2 t]; show (if t ≤ n then cell t 0 else false) = _; rw [ite_eq_right (by omega)]
 
 
+/-! ### Left-permutive rules -/
+
+/-- The rule `left xor g (center, right)` from an arbitrary configuration. -/
+def evolG (g : Bool → Bool → Bool) (x : Int → Bool) : Nat → Int → Bool
+  | 0, p => x p
+  | t + 1, p => xor (evolG g x t (p - 1)) (g (evolG g x t p) (evolG g x t (p + 1)))
+
+section general
+variable {g : Bool → Bool → Bool} {x : Int → Bool} {lo : Int}
+
+/-- Left of the edge `lo - t` every cell is white. -/
+theorem evolG_white_left (g00 : g false false = false) (zero : ∀ p, p < lo → x p = false) :
+    ∀ (t : Nat) (p : Int), p < lo - t → evolG g x t p = false
+  | 0, p, h => zero p (by omega)
+  | t + 1, p, h => by
+    show xor (evolG g x t (p - 1)) (g (evolG g x t p) (evolG g x t (p + 1))) = false
+    rw [evolG_white_left g00 zero t (p - 1) (by omega), evolG_white_left g00 zero t p (by omega), evolG_white_left g00 zero t (p + 1) (by omega), g00]
+    rfl
+
+/-- The leftmost black cell moves one cell to the left per tick. -/
+theorem evolG_left_edge (g00 : g false false = false) (g01 : g false true = true) (one : x lo = true) (zero : ∀ p, p < lo → x p = false) :
+    ∀ t : Nat, evolG g x t (lo - t) = true
+  | 0 => by simpa [evolG] using one
+  | t + 1 => by
+    show xor (evolG g x t (lo - ((t + 1 : Nat) : Int) - 1)) (g (evolG g x t (lo - ((t + 1 : Nat) : Int)))
+      (evolG g x t (lo - ((t + 1 : Nat) : Int) + 1))) = true
+    rw [evolG_white_left g00 zero t _ (by omega), evolG_white_left g00 zero t _ (by omega),
+      show lo - ((t + 1 : Nat) : Int) + 1 = lo - (t : Int) by omega, evolG_left_edge g00 g01 one zero t, g01]
+    rfl
+
+/-- The rule solved for its left input. -/
+theorem evolG_solve_left (t : Nat) (i : Int) : evolG g x t (i - 1) = xor (evolG g x (t + 1) i) (g (evolG g x t i) (evolG g x t (i + 1))) := by
+  show evolG g x t (i - 1) = xor (xor (evolG g x t (i - 1)) (g (evolG g x t i) (evolG g x t (i + 1))))
+    (g (evolG g x t i) (evolG g x t (i + 1)))
+  cases evolG g x t (i - 1) <;> cases g (evolG g x t i) (evolG g x t (i + 1)) <;> rfl
+
+/-- **Jen's adjacent-column theorem for every rule `left xor g (center, right)`** with `g 0 0 = 0` and `g 0 1 = 1`, and every row with a
+leftmost black cell: two neighboring columns do not both repeat. -/
+theorem evolG_not_neighbors (g00 : g false false = false) (g01 : g false true = true) (one : x lo = true) (zero : ∀ p, p < lo → x p = false)
+    (i : Int) (h0 : EventuallyPeriodic fun t => evolG g x t i) (h1 : EventuallyPeriodic fun t => evolG g x t (i + 1)) : False := by
+  obtain ⟨T, P, hP, h0, h1⟩ := common_period h0 h1
+  have all : ∀ m : Nat, (∀ t, T ≤ t → evolG g x (t + P) (i - m) = evolG g x t (i - m)) ∧
+      ∀ t, T ≤ t → evolG g x (t + P) (i - m + 1) = evolG g x t (i - m + 1) := by
+    intro m
+    induction m with
+    | zero => simpa using ⟨h0, h1⟩
+    | succ m ih =>
+      refine ⟨fun t ht => ?_, ?_⟩
+      · have e : i - ((m + 1 : Nat) : Int) = i - (m : Int) - 1 := by omega
+        rw [e, evolG_solve_left, evolG_solve_left t, show t + P + 1 = (t + 1) + P by omega, ih.1 (t + 1) (by omega), ih.1 t ht, ih.2 t ht]
+      · rw [show i - ((m + 1 : Nat) : Int) + 1 = i - (m : Int) by omega]
+        exact ih.1
+  obtain ⟨m, hm⟩ : ∃ m : Nat, i - lo + T + P + 1 ≤ m := ⟨(i - lo + T + P + 1).toNat, by omega⟩
+  obtain ⟨t, ht⟩ : ∃ t : Nat, (t : Int) = lo - (i - m) := ⟨(lo - (i - m)).toNat, by omega⟩
+  have per := (all m).1 (t - P) (by omega)
+  have edge := evolG_left_edge g00 g01 one zero t
+  rw [show lo - (t : Int) = i - m by omega] at edge
+  rw [show t - P + P = t by omega, edge, evolG_white_left g00 zero (t - P) _ (by omega)] at per
+  exact absurd per (by decide)
+
+end general
+
 /-! ### Left-permutive rules from a single seed -/
 
-/-- The rule `left xor g(center, right)` from a single black cell at `0`. -/
+/-- The rule `left xor g (center, right)` from a single black cell at `0`. -/
 def run (g : Bool → Bool → Bool) : Nat → Int → Bool
   | 0, p => decide (p = 0)
   | t + 1, p => xor (run g t (p - 1)) (g (run g t p) (run g t (p + 1)))
 
-section general
-variable (g : Bool → Bool → Bool) (g00 : g false false = false) (g01 : g false true = true)
-include g00
+theorem run_eq_evolG (g : Bool → Bool → Bool) : ∀ t p, run g t p = evolG g seed t p
+  | 0, _ => rfl
+  | t + 1, p => by simp only [run, evolG, run_eq_evolG g t]
 
-theorem run_eq_false_of_lt : ∀ (t : Nat) (p : Int), p < -(t : Int) → run g t p = false
-  | 0, p, h => by simp [run]; omega
-  | t + 1, p, h => by
-    show xor (run g t (p - 1)) (g (run g t p) (run g t (p + 1))) = false
-    rw [run_eq_false_of_lt t (p - 1) (by omega), run_eq_false_of_lt t p (by omega),
-      run_eq_false_of_lt t (p + 1) (by omega), g00]
-    rfl
+theorem run_eq_false_of_lt (g : Bool → Bool → Bool) (g00 : g false false = false) (t : Nat) (p : Int) (h : p < -(t : Int)) :
+    run g t p = false := by
+  rw [run_eq_evolG]
+  exact evolG_white_left (lo := 0) g00 (fun q hq => decide_eq_false (by omega)) t p (by omega)
 
-include g01 in
-theorem run_left_edge : ∀ t : Nat, run g t (-(t : Int)) = true
-  | 0 => rfl
-  | t + 1 => by
-    show xor (run g t (-((t + 1 : Nat) : Int) - 1)) (g (run g t (-((t + 1 : Nat) : Int)))
-      (run g t (-((t + 1 : Nat) : Int) + 1))) = true
-    rw [run_eq_false_of_lt g g00 t _ (by omega), run_eq_false_of_lt g g00 t _ (by omega),
-      show -((t + 1 : Nat) : Int) + 1 = -(t : Int) by omega, run_left_edge t, g01]
-    rfl
+theorem run_left_edge (g : Bool → Bool → Bool) (g00 : g false false = false) (g01 : g false true = true) (t : Nat) :
+    run g t (-(t : Int)) = true := by
+  have h := evolG_left_edge (x := seed) (lo := 0) g00 g01 rfl (fun q hq => decide_eq_false (by omega)) t
+  rwa [run_eq_evolG, show -(t : Int) = 0 - t by omega]
 
-omit g00 in
-theorem run_left (t : Nat) (i : Int) :
-    run g t (i - 1) = xor (run g (t + 1) i) (g (run g t i) (run g t (i + 1))) := by
-  show run g t (i - 1) = xor (xor (run g t (i - 1)) (g (run g t i) (run g t (i + 1))))
-    (g (run g t i) (run g t (i + 1)))
-  cases run g t (i - 1) <;> cases g (run g t i) (run g t (i + 1)) <;> rfl
-
-omit g00 in
-theorem run_periodic_left {T P : Nat} {i : Int}
-    (h0 : ∀ t, T ≤ t → run g (t + P) i = run g t i)
-    (h1 : ∀ t, T ≤ t → run g (t + P) (i + 1) = run g t (i + 1)) :
-    ∀ t, T ≤ t → run g (t + P) (i - 1) = run g t (i - 1) := by
-  intro t ht
-  rw [run_left, run_left g t, show t + P + 1 = (t + 1) + P by omega, h0 (t + 1) (by omega),
-    h0 t ht, h1 t ht]
-
-omit g00 in
-theorem run_periodic_left_all {T P : Nat} {i : Int}
-    (h0 : ∀ t, T ≤ t → run g (t + P) i = run g t i)
-    (h1 : ∀ t, T ≤ t → run g (t + P) (i + 1) = run g t (i + 1)) :
-    ∀ m : Nat, (∀ t, T ≤ t → run g (t + P) (i - m) = run g t (i - m)) ∧
-      ∀ t, T ≤ t → run g (t + P) (i - m + 1) = run g t (i - m + 1) := by
-  intro m
-  induction m with
-  | zero => simpa using ⟨h0, h1⟩
-  | succ m ih =>
-    refine ⟨?_, ?_⟩
-    · have := run_periodic_left g ih.1 ih.2
-      rwa [show i - (m : Int) - 1 = i - ((m + 1 : Nat) : Int) by omega] at this
-    · rw [show i - ((m + 1 : Nat) : Int) + 1 = i - (m : Int) by omega]
-      exact ih.1
-
-include g01 in
-theorem run_no_left_periodic {T P : Nat} (hP : 0 < P) {i : Int}
-    (h : ∀ m : Nat, ∀ t, T ≤ t → run g (t + P) (i - m) = run g t (i - m)) : False := by
-  let q : Int := min i (-((T + P : Nat) : Int) - 1)
-  have hq : q ≤ i := Int.min_le_left _ _
-  have hq' : q ≤ -((T + P : Nat) : Int) - 1 := Int.min_le_right _ _
-  obtain ⟨t₁, ht₁⟩ : ∃ t₁ : Nat, (t₁ : Int) = -q := ⟨(-q).toNat, by omega⟩
-  have hper := h (i - q).toNat (t₁ - P) (by omega)
-  rw [show i - (((i - q).toNat : Nat) : Int) = q by omega, show t₁ - P + P = t₁ by omega] at hper
-  have hedge : run g t₁ q = true := by
-    have := run_left_edge g g00 g01 t₁
-    rwa [show -(t₁ : Int) = q by omega] at this
-  have hwhite : run g (t₁ - P) q = false := run_eq_false_of_lt g g00 _ _ (by omega)
-  rw [hedge, hwhite] at hper
-  exact absurd hper (by decide)
-
-include g01 in
-/-- **Jen's adjacent-column theorem for every rule `left xor g(center, right)`** with
-`g 0 0 = 0`, `g 0 1 = 1`. -/
-theorem run_not_adjacent (i : Int) (h0 : EventuallyPeriodic fun t => run g t i)
-    (h1 : EventuallyPeriodic fun t => run g t (i + 1)) : False := by
-  obtain ⟨T, P, hP, hp0, hp1⟩ := common_period h0 h1
-  exact run_no_left_periodic g g00 g01 hP fun m => (run_periodic_left_all g hp0 hp1 m).1
-
-end general
+/-- `evolG_not_neighbors` from a single black cell. -/
+theorem run_not_adjacent (g : Bool → Bool → Bool) (g00 : g false false = false) (g01 : g false true = true) (i : Int)
+    (h0 : EventuallyPeriodic fun t => run g t i) (h1 : EventuallyPeriodic fun t => run g t (i + 1)) : False := by
+  simp only [run_eq_evolG] at h0 h1
+  exact evolG_not_neighbors (x := seed) (lo := 0) g00 g01 rfl (fun q hq => decide_eq_false (by omega)) i h0 h1
 
 /-! ### Rules 90, 150 and 210: the center column is eventually constant -/
 

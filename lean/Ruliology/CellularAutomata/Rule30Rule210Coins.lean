@@ -1,6 +1,6 @@
 module
 
-public import Ruliology.CellularAutomata.Rule30PeriodThreeBackwardPreimage
+public import Ruliology.CellularAutomata.Rule30Realization
 
 /-!
 # Rule 30: what Jen's theorem cannot show about random right halves
@@ -35,58 +35,11 @@ where Rule 210 is on the list.
 
 namespace Ruliology.CellularAutomata.Rule30Rule210Coins
 open Rule30Jen Rule30Realization
-open Rule30PeriodThreeBackwardPreimage (evolG)
 
 /-! ### At most one column repeats, for every rule of this form -/
 
 section general
 variable {g : Bool → Bool → Bool} {x : Int → Bool} {lo : Int}
-
-theorem white_left (g00 : g false false = false) (zero : ∀ p, p < lo → x p = false) :
-    ∀ (t : Nat) (p : Int), p < lo - t → evolG g x t p = false
-  | 0, p, h => zero p (by omega)
-  | t + 1, p, h => by
-    show xor (evolG g x t (p - 1)) (g (evolG g x t p) (evolG g x t (p + 1))) = false
-    rw [white_left g00 zero t (p - 1) (by omega), white_left g00 zero t p (by omega), white_left g00 zero t (p + 1) (by omega), g00]
-    rfl
-
-theorem left_edge (g00 : g false false = false) (g01 : g false true = true) (one : x lo = true) (zero : ∀ p, p < lo → x p = false) :
-    ∀ t : Nat, evolG g x t (lo - t) = true
-  | 0 => by simpa [evolG] using one
-  | t + 1 => by
-    show xor (evolG g x t (lo - ((t + 1 : Nat) : Int) - 1)) (g (evolG g x t (lo - ((t + 1 : Nat) : Int)))
-      (evolG g x t (lo - ((t + 1 : Nat) : Int) + 1))) = true
-    rw [white_left g00 zero t _ (by omega), white_left g00 zero t _ (by omega),
-      show lo - ((t + 1 : Nat) : Int) + 1 = lo - (t : Int) by omega, left_edge g00 g01 one zero t, g01]
-    rfl
-
-theorem solve_left (t : Nat) (i : Int) : evolG g x t (i - 1) = xor (evolG g x (t + 1) i) (g (evolG g x t i) (evolG g x t (i + 1))) := by
-  show evolG g x t (i - 1) = xor (xor (evolG g x t (i - 1)) (g (evolG g x t i) (evolG g x t (i + 1))))
-    (g (evolG g x t i) (evolG g x t (i + 1)))
-  cases evolG g x t (i - 1) <;> cases g (evolG g x t i) (evolG g x t (i + 1)) <;> rfl
-
-/-- Two neighboring columns do not both repeat. -/
-theorem not_neighbors (g00 : g false false = false) (g01 : g false true = true) (one : x lo = true) (zero : ∀ p, p < lo → x p = false)
-    (i : Int) (h0 : EventuallyPeriodic fun t => evolG g x t i) (h1 : EventuallyPeriodic fun t => evolG g x t (i + 1)) : False := by
-  obtain ⟨T, P, hP, h0, h1⟩ := common_period h0 h1
-  have all : ∀ m : Nat, (∀ t, T ≤ t → evolG g x (t + P) (i - m) = evolG g x t (i - m)) ∧
-      ∀ t, T ≤ t → evolG g x (t + P) (i - m + 1) = evolG g x t (i - m + 1) := by
-    intro m
-    induction m with
-    | zero => simpa using ⟨h0, h1⟩
-    | succ m ih =>
-      refine ⟨fun t ht => ?_, ?_⟩
-      · have e : i - ((m + 1 : Nat) : Int) = i - (m : Int) - 1 := by omega
-        rw [e, solve_left, solve_left t, show t + P + 1 = (t + 1) + P by omega, ih.1 (t + 1) (by omega), ih.1 t ht, ih.2 t ht]
-      · rw [show i - ((m + 1 : Nat) : Int) + 1 = i - (m : Int) by omega]
-        exact ih.1
-  obtain ⟨m, hm⟩ : ∃ m : Nat, i - lo + T + P + 1 ≤ m := ⟨(i - lo + T + P + 1).toNat, by omega⟩
-  obtain ⟨t, ht⟩ : ∃ t : Nat, (t : Int) = lo - (i - m) := ⟨(lo - (i - m)).toNat, by omega⟩
-  have per := (all m).1 (t - P) (by omega)
-  have edge := left_edge g00 g01 one zero t
-  rw [show lo - (t : Int) = i - m by omega] at edge
-  rw [show t - P + P = t by omega, edge, white_left g00 zero (t - P) _ (by omega)] at per
-  exact absurd per (by decide)
 
 /-- The masked form of Jen's theorem for every rule of this form: beside a repeating column the values `g (center, right)` do not repeat.
 For Rules 30 and 210 they show the right neighbor exactly at the white ticks. -/
@@ -95,11 +48,11 @@ theorem masked (g00 : g false false = false) (g01 : g false true = true) (one : 
     ¬ EventuallyPeriodic fun t => g (evolG g x t i) (evolG g x t (i + 1)) := by
   intro h'
   obtain ⟨T, P, hP, per, per'⟩ := common_period h h'
-  refine not_neighbors g00 g01 one zero (i - 1) ⟨T, P, hP, fun t ht => ?_⟩ (by rwa [show i - 1 + 1 = i by omega])
+  refine evolG_not_neighbors g00 g01 one zero (i - 1) ⟨T, P, hP, fun t ht => ?_⟩ (by rwa [show i - 1 + 1 = i by omega])
   show evolG g x (t + P) (i - 1) = evolG g x t (i - 1)
   have a : evolG g x (t + P + 1) i = evolG g x (t + 1) i := by
     rw [show t + P + 1 = t + 1 + P by omega]; exact per (t + 1) (by omega)
-  rw [solve_left, solve_left t, a]
+  rw [evolG_solve_left, evolG_solve_left t, a]
   exact congrArg _ (per' t ht)
 
 /-- The cells strictly between the columns `j` and `k` at tick `t`. -/
@@ -153,8 +106,8 @@ theorem one_column (g00 : g false false = false) (g01 : g false true = true) (on
   have lt : ∀ a b : Int, a < b → (EventuallyPeriodic fun t => evolG g x t a) → (EventuallyPeriodic fun t => evolG g x t b) → False := by
     intro a b h ha hb
     by_cases e : b = a + 1
-    · subst e; exact not_neighbors g00 g01 one zero a ha hb
-    · exact not_neighbors g00 g01 one zero a ha (between (by omega) ha hb)
+    · subst e; exact evolG_not_neighbors g00 g01 one zero a ha hb
+    · exact evolG_not_neighbors g00 g01 one zero a ha (between (by omega) ha hb)
   exact Classical.byContradiction fun ne => (Int.lt_or_gt_of_ne ne).elim (lt j k · hj hk) (lt k j · hk hj)
 
 end general
