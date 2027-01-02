@@ -1,5 +1,6 @@
 module
 
+public import Ruliology.CellularAutomata.Rule30Diagonals
 public import Ruliology.CellularAutomata.Rule30SpecialBlock
 public import Ruliology.CellularAutomata.Rule30PeriodTwoSideways
 
@@ -462,12 +463,6 @@ theorem thirty_white_page (i : Nat) : thirty.page (fun _ => false) (fun _ => fal
   show xor (thirty.state _ _ i 1) (thirty.state _ _ i 0 || false) = false
   rw [h.1, h.2]; simp
 
-/-- right of the light cone everything is white -/
-theorem cell_far {k : Nat} {p : Int} (h : (k:Int) < p) : cell k p = false := by
-  induction k generalizing p with
-  | zero => exact decide_eq_false (by omega)
-  | succ k ih => show Rule30Jen.rule _ _ _ = _; rw [ih (by omega), ih (by omega), ih (by omega)]; rfl
-
 /-- **The pages are the rows of Rule 30,** each one shifted by one more place. -/
 theorem thirty_pages (n k i : Nat) : (thirty.pages n (fun i => decide (i = 0)) k).1 i = cell k ((i:Int) - k) := by
   induction k generalizing i with
@@ -591,7 +586,7 @@ theorem thirty_inside (k : Nat) (p : Int) (hp : p.natAbs ≤ k) : evolve 5 Thirt
   have half : ∀ k i, 2^(2+k) ≤ 3*i → (thirty.pages (2+1) (fun i => decide (i = 0)) k).1 i = false := fun k i h => by
     have a := room k
     rw [Nat.pow_add] at h
-    rw [thirty_pages, cell_far (by omega)]
+    rw [thirty_pages, Rule30Diagonals.cell_eq_false_of_gt _ _ (by omega)]
   have all := (book setting (d := 2) (T := fun i => decide (i = 0)) (by omega) (early 0 (by omega)) (fun a v va ha => by
       have q := pow_le (show a+1 ≤ 3 by omega)
       have := pow_succ' a
