@@ -1,6 +1,7 @@
 module
 
 public import Rule30Equivalents.Basic
+public import Ruliology.CellularAutomata.Rule30CenterRecognition
 public import Ruliology.CellularAutomata.Rule30WhiteSeed
 public import Mathlib.Data.List.Basic
 public import Mathlib.Tactic.Ring
@@ -15,7 +16,7 @@ any of the four rules, as long as the seed is transformed too.
 
 ## Statements
 
-* Rule 30 from a single black cell, run by the general `evolve`, is
+* Rule 30 from a single black cell (`singleSeed`), run by the general `evolve`, is
   `Rule30Jen.cell` (`evolve_30`), so `c` is its center column.
 * Rule 86, the mirror image of rule 30, started from a single black cell, draws the rule-30
   pattern reflected by `p ↦ -p` (`evolve_86`). Its center column is exactly `c` (`center_86`).
@@ -40,9 +41,10 @@ question, not known to be equivalent to Problem 1.
 
 ## Proof idea
 
-`evolve rule init` is the general elementary cellular automaton with Wolfram's numbering: the new
-cell is bit `4l + 2c + r` of `rule`. Two lemmas hold for every pair of rules and every initial row,
-both by induction on time:
+`evolve (ruleBit n) init` is elementary rule `n` in Wolfram's numbering, started from the row
+`init`: the new cell is bit `4l + 2c + r` of `n`. The definitions are those of the catalog modules
+`Rule30QuadraticLeftPermutive` and `Rule30CenterRecognition`. Two lemmas hold for every pair of
+rules and every initial row, both by induction on time:
 
 * If the table of rule `m` is the mirror image of the table of rule `n`, then `m` started from the
   mirrored row draws the mirrored pattern (`evolve_reflect`).
@@ -74,32 +76,16 @@ namespace Rule30Equivalents
 namespace Symmetry
 
 open Ruliology.CellularAutomata
+open Rule30CenterRecognition (ruleBit)
+open Rule30QuadraticLeftPermutive (evolve singleSeed)
 
 /-! ### Elementary cellular automata in Wolfram's numbering -/
 
-/-- The local rule of elementary rule number `rule`. A cell whose left neighbor, own color and
-right neighbor are `l`, `c`, `r` (`true` = black) becomes bit `4l + 2c + r` of `rule`. -/
-def ruleBit (rule : Nat) (l c r : Bool) : Bool :=
-  rule.testBit (4 * l.toNat + 2 * c.toNat + r.toNat)
-
-/-- `evolve rule init t p` is the color of cell `p` after `t` steps of elementary rule `rule`,
-started from the row `init`. -/
-def evolve (rule : Nat) (init : Int → Bool) : Nat → Int → Bool
-  | 0, p => init p
-  | t + 1, p =>
-    ruleBit rule (evolve rule init t (p - 1)) (evolve rule init t p) (evolve rule init t (p + 1))
-
-/-- A single black cell at position `0` on an all-white background. -/
-def blackSeed (p : Int) : Bool := decide (p = 0)
-
 /-- A single white cell at position `0` on an all-black background. -/
-def whiteSeed (p : Int) : Bool := !blackSeed p
-
-theorem blackSeed_neg (p : Int) : blackSeed (-p) = blackSeed p := by
-  simp [blackSeed]
+def whiteSeed (p : Int) : Bool := !singleSeed p
 
 theorem whiteSeed_neg (p : Int) : whiteSeed (-p) = whiteSeed p := by
-  simp [whiteSeed, blackSeed_neg]
+  simp [whiteSeed, singleSeed]
 
 /-! ### Rule numbers of mirror images and conjugates -/
 
@@ -207,67 +193,55 @@ theorem card_classes :
 /-- **Reflection.** If rule `m` is the mirror image of rule `n`, then rule `m` started from the
 mirrored row draws the mirrored pattern. -/
 theorem evolve_reflect {m n : Nat} (h : ∀ l c r, ruleBit m l c r = ruleBit n r c l)
-    (init : Int → Bool) :
-    ∀ (t : Nat) (p : Int), evolve m (fun q => init (-q)) t p = evolve n init t (-p)
-  | 0, _ => rfl
-  | t + 1, p => by
-    show ruleBit m (evolve m (fun q => init (-q)) t (p - 1)) (evolve m (fun q => init (-q)) t p)
-        (evolve m (fun q => init (-q)) t (p + 1)) =
-      ruleBit n (evolve n init t (-p - 1)) (evolve n init t (-p)) (evolve n init t (-p + 1))
-    rw [evolve_reflect h init t (p - 1), evolve_reflect h init t p,
-      evolve_reflect h init t (p + 1), h, show -(p + 1) = -p - 1 by omega,
-      show -(p - 1) = -p + 1 by omega]
+    (init : Int → Bool) (t : Nat) (p : Int) :
+    evolve (ruleBit m) (fun q => init (-q)) t p = evolve (ruleBit n) init t (-p) := by
+  rw [show ruleBit m = fun l c r => ruleBit n r c l from
+    funext fun l => funext fun c => funext fun r => h l c r]
+  exact Rule30CenterRecognition.mirror (ruleBit n) init t p
 
 /-- **Conjugation.** If rule `m` is the conjugate of rule `n`, then rule `m` started from the
 complemented row draws the complemented pattern. -/
 theorem evolve_complement {m n : Nat} (h : ∀ l c r, ruleBit m l c r = !ruleBit n (!l) (!c) (!r))
     (init : Int → Bool) :
-    ∀ (t : Nat) (p : Int), evolve m (fun q => !init q) t p = !evolve n init t p
+    ∀ (t : Nat) (p : Int),
+      evolve (ruleBit m) (fun q => !init q) t p = !evolve (ruleBit n) init t p
   | 0, _ => rfl
   | t + 1, p => by
-    show ruleBit m (evolve m (fun q => !init q) t (p - 1)) (evolve m (fun q => !init q) t p)
-        (evolve m (fun q => !init q) t (p + 1)) =
-      !ruleBit n (evolve n init t (p - 1)) (evolve n init t p) (evolve n init t (p + 1))
-    rw [evolve_complement h init t (p - 1), evolve_complement h init t p,
-      evolve_complement h init t (p + 1), h]
-    simp only [Bool.not_not]
+    simp only [evolve, evolve_complement h init t, h, Bool.not_not]
 
 /-- `evolve_reflect` for the computed mirror image `mirror n`. -/
 theorem evolve_mirror (n : Nat) (init : Int → Bool) (t : Nat) (p : Int) :
-    evolve (mirror n) (fun q => init (-q)) t p = evolve n init t (-p) :=
+    evolve (ruleBit (mirror n)) (fun q => init (-q)) t p = evolve (ruleBit n) init t (-p) :=
   evolve_reflect (ruleBit_mirror n) init t p
 
 /-- `evolve_complement` for the computed conjugate `conjugate n`. -/
 theorem evolve_conjugate (n : Nat) (init : Int → Bool) (t : Nat) (p : Int) :
-    evolve (conjugate n) (fun q => !init q) t p = !evolve n init t p :=
+    evolve (ruleBit (conjugate n)) (fun q => !init q) t p = !evolve (ruleBit n) init t p :=
   evolve_complement (ruleBit_conjugate n) init t p
 
 /-! ### Rules 30, 86, 135 and 149 from a single seed -/
 
 /-- Rule 30 from a single black cell is the pattern `Rule30Jen.cell`. -/
-theorem evolve_30 : ∀ (t : Nat) (p : Int), evolve 30 blackSeed t p = Rule30Jen.cell t p
-  | 0, _ => rfl
-  | t + 1, p => by
-    show ruleBit 30 (evolve 30 blackSeed t (p - 1)) (evolve 30 blackSeed t p)
-        (evolve 30 blackSeed t (p + 1)) =
-      Rule30Jen.rule (Rule30Jen.cell t (p - 1)) (Rule30Jen.cell t p) (Rule30Jen.cell t (p + 1))
-    rw [evolve_30 t (p - 1), evolve_30 t p, evolve_30 t (p + 1), ruleBit_30]
+theorem evolve_30 (t : Nat) (p : Int) :
+    evolve (ruleBit 30) singleSeed t p = Rule30Jen.cell t p :=
+  Rule30CenterRecognition.to_catalog t p
 
 /-- **Rule 86** from a single black cell draws the rule-30 pattern reflected by `p ↦ -p`. -/
-theorem evolve_86 (t : Nat) (p : Int) : evolve 86 blackSeed t p = Rule30Jen.cell t (-p) := by
-  have h := evolve_reflect ruleBit_86 blackSeed t p
-  rw [show (fun q => blackSeed (-q)) = blackSeed from funext blackSeed_neg] at h
-  rw [h, evolve_30]
+theorem evolve_86 (t : Nat) (p : Int) :
+    evolve (ruleBit 86) singleSeed t p = Rule30Jen.cell t (-p) :=
+  (Rule30CenterRecognition.mirror_86 t p).trans (evolve_30 t (-p))
 
 /-- **Rule 135** from a single white cell on an all-black background draws the rule-30 pattern
 with the colors swapped. -/
-theorem evolve_135 (t : Nat) (p : Int) : evolve 135 whiteSeed t p = !Rule30Jen.cell t p := by
+theorem evolve_135 (t : Nat) (p : Int) :
+    evolve (ruleBit 135) whiteSeed t p = !Rule30Jen.cell t p := by
   rw [← evolve_30]
-  exact evolve_complement ruleBit_135 blackSeed t p
+  exact evolve_complement ruleBit_135 singleSeed t p
 
 /-- **Rule 149** from a single white cell on an all-black background draws the rule-30 pattern
 reflected and with the colors swapped. -/
-theorem evolve_149 (t : Nat) (p : Int) : evolve 149 whiteSeed t p = !Rule30Jen.cell t (-p) := by
+theorem evolve_149 (t : Nat) (p : Int) :
+    evolve (ruleBit 149) whiteSeed t p = !Rule30Jen.cell t (-p) := by
   have h := evolve_reflect ruleBit_149 whiteSeed t p
   rw [show (fun q => whiteSeed (-q)) = whiteSeed from funext whiteSeed_neg] at h
   rw [h, evolve_135]
@@ -277,32 +251,28 @@ column is column `-1` of rule 30, complemented and delayed by one step
 (`Rule30WhiteSeed.center135_succ`), not the center column `c`. So Problem 1 needs the white
 seed. -/
 theorem evolve_135_blackSeed :
-    ∀ (t : Nat) (p : Int), evolve 135 blackSeed t p = Rule30WhiteSeed.cell135 t p
+    ∀ (t : Nat) (p : Int),
+      evolve (ruleBit 135) singleSeed t p = Rule30WhiteSeed.cell135 t p
   | 0, _ => rfl
   | t + 1, p => by
-    show ruleBit 135 (evolve 135 blackSeed t (p - 1)) (evolve 135 blackSeed t p)
-        (evolve 135 blackSeed t (p + 1)) =
-      Rule30WhiteSeed.rule135 (Rule30WhiteSeed.cell135 t (p - 1)) (Rule30WhiteSeed.cell135 t p)
-        (Rule30WhiteSeed.cell135 t (p + 1))
-    rw [evolve_135_blackSeed t (p - 1), evolve_135_blackSeed t p, evolve_135_blackSeed t (p + 1),
-      ruleBit_135_eq_catalog]
+    simp only [evolve, Rule30WhiteSeed.cell135, evolve_135_blackSeed t, ruleBit_135_eq_catalog]
 
 /-! ### Center columns -/
 
 /-- The center column of rule 30 from a single black cell is `c`. -/
-theorem center_30 (t : Nat) : evolve 30 blackSeed t 0 = c t :=
+theorem center_30 (t : Nat) : evolve (ruleBit 30) singleSeed t 0 = c t :=
   evolve_30 t 0
 
 /-- The center column of rule 86 from a single black cell is `c`. -/
-theorem center_86 (t : Nat) : evolve 86 blackSeed t 0 = c t :=
+theorem center_86 (t : Nat) : evolve (ruleBit 86) singleSeed t 0 = c t :=
   (evolve_86 t 0).trans (congrArg (Rule30Jen.cell t) (Int.neg_zero))
 
 /-- The center column of rule 135 from a single white cell is `!c`. -/
-theorem center_135 (t : Nat) : evolve 135 whiteSeed t 0 = !c t :=
+theorem center_135 (t : Nat) : evolve (ruleBit 135) whiteSeed t 0 = !c t :=
   evolve_135 t 0
 
 /-- The center column of rule 149 from a single white cell is `!c`. -/
-theorem center_149 (t : Nat) : evolve 149 whiteSeed t 0 = !c t :=
+theorem center_149 (t : Nat) : evolve (ruleBit 149) whiteSeed t 0 = !c t :=
   (evolve_149 t 0).trans (congrArg (fun q => !Rule30Jen.cell t q) (Int.neg_zero))
 
 /-! ### Complemented sequences -/
@@ -345,25 +315,25 @@ theorem problem1_iff_of_eq_not {b : Nat → Bool} (h : ∀ t, b t = !c t) :
 /-- Problem 1 restated with `evolve`: the center column of rule 30 from a single black cell is not
 eventually periodic. -/
 theorem problem1_iff_rule30 :
-    Rule30Prize.Problem1 ↔ ¬ EventuallyPeriodic (fun t => evolve 30 blackSeed t 0) :=
+    Rule30Prize.Problem1 ↔ ¬ EventuallyPeriodic (fun t => evolve (ruleBit 30) singleSeed t 0) :=
   problem1_iff_of_eq center_30
 
 /-- **Rule 86.** Problem 1 holds iff the center column of rule 86 from a single black cell is not
 eventually periodic. -/
 theorem problem1_iff_rule86 :
-    Rule30Prize.Problem1 ↔ ¬ EventuallyPeriodic (fun t => evolve 86 blackSeed t 0) :=
+    Rule30Prize.Problem1 ↔ ¬ EventuallyPeriodic (fun t => evolve (ruleBit 86) singleSeed t 0) :=
   problem1_iff_of_eq center_86
 
 /-- **Rule 135.** Problem 1 holds iff the center column of rule 135 from a single white cell on
 an all-black background is not eventually periodic. -/
 theorem problem1_iff_rule135 :
-    Rule30Prize.Problem1 ↔ ¬ EventuallyPeriodic (fun t => evolve 135 whiteSeed t 0) :=
+    Rule30Prize.Problem1 ↔ ¬ EventuallyPeriodic (fun t => evolve (ruleBit 135) whiteSeed t 0) :=
   problem1_iff_of_eq_not center_135
 
 /-- **Rule 149.** Problem 1 holds iff the center column of rule 149 from a single white cell on
 an all-black background is not eventually periodic. -/
 theorem problem1_iff_rule149 :
-    Rule30Prize.Problem1 ↔ ¬ EventuallyPeriodic (fun t => evolve 149 whiteSeed t 0) :=
+    Rule30Prize.Problem1 ↔ ¬ EventuallyPeriodic (fun t => evolve (ruleBit 149) whiteSeed t 0) :=
   problem1_iff_of_eq_not center_149
 
 /-! ### Problem 2 for the class of rule 30 -/
@@ -398,19 +368,19 @@ theorem halfDensity_of_eq {b b' : Nat → Bool} (h : ∀ t, b t = b' t) :
 /-- **Rule 86.** Problem 2 holds iff black cells have density `1/2` in the center column of rule 86
 from a single black cell. -/
 theorem problem2_iff_rule86 :
-    Rule30Prize.Problem2 ↔ HalfDensity (fun t => evolve 86 blackSeed t 0) :=
+    Rule30Prize.Problem2 ↔ HalfDensity (fun t => evolve (ruleBit 86) singleSeed t 0) :=
   (halfDensity_of_eq center_86).symm
 
 /-- **Rule 135.** Problem 2 holds iff black cells have density `1/2` in the center column of rule
 135 from a single white cell on an all-black background. -/
 theorem problem2_iff_rule135 :
-    Rule30Prize.Problem2 ↔ HalfDensity (fun t => evolve 135 whiteSeed t 0) :=
+    Rule30Prize.Problem2 ↔ HalfDensity (fun t => evolve (ruleBit 135) whiteSeed t 0) :=
   ((halfDensity_of_eq center_135).trans (halfDensity_not_iff c)).symm
 
 /-- **Rule 149.** Problem 2 holds iff black cells have density `1/2` in the center column of rule
 149 from a single white cell on an all-black background. -/
 theorem problem2_iff_rule149 :
-    Rule30Prize.Problem2 ↔ HalfDensity (fun t => evolve 149 whiteSeed t 0) :=
+    Rule30Prize.Problem2 ↔ HalfDensity (fun t => evolve (ruleBit 149) whiteSeed t 0) :=
   ((halfDensity_of_eq center_149).trans (halfDensity_not_iff c)).symm
 
 end Symmetry

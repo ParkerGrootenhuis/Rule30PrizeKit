@@ -1669,20 +1669,14 @@ with `open Ruliology.CellularAutomata` and `import Rule30Equivalents`.
 
   ```lean
   -- Rule30Equivalents/Symmetry.lean, namespace Rule30Equivalents.Symmetry
-  def ruleBit (rule : Nat) (l c r : Bool) : Bool :=
-    rule.testBit (4 * l.toNat + 2 * c.toNat + r.toNat)
-  def evolve (rule : Nat) (init : Int → Bool) : Nat → Int → Bool
-    | 0, p => init p
-    | t + 1, p =>
-      ruleBit rule (evolve rule init t (p - 1)) (evolve rule init t p) (evolve rule init t (p + 1))
-  def blackSeed (p : Int) : Bool := decide (p = 0)
-  def whiteSeed (p : Int) : Bool := !blackSeed p
+  -- ruleBit from Rule30CenterRecognition, evolve and singleSeed from Rule30QuadraticLeftPermutive
+  def whiteSeed (p : Int) : Bool := !singleSeed p
   theorem problem1_iff_rule86 :
-      Rule30Prize.Problem1 ↔ ¬ EventuallyPeriodic (fun t => evolve 86 blackSeed t 0)
+      Rule30Prize.Problem1 ↔ ¬ EventuallyPeriodic (fun t => evolve (ruleBit 86) singleSeed t 0)
   theorem problem1_iff_rule135 :
-      Rule30Prize.Problem1 ↔ ¬ EventuallyPeriodic (fun t => evolve 135 whiteSeed t 0)
+      Rule30Prize.Problem1 ↔ ¬ EventuallyPeriodic (fun t => evolve (ruleBit 135) whiteSeed t 0)
   theorem problem1_iff_rule149 :
-      Rule30Prize.Problem1 ↔ ¬ EventuallyPeriodic (fun t => evolve 149 whiteSeed t 0)
+      Rule30Prize.Problem1 ↔ ¬ EventuallyPeriodic (fun t => evolve (ruleBit 149) whiteSeed t 0)
   ```
 
 - *Sources.* [Wol83] (rule numbering); [LP90] (the two symmetries and the 88 classes; its Table 1
