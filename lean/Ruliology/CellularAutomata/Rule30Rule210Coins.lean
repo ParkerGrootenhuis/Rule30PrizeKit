@@ -9,7 +9,7 @@ A row has white cells far on the left, a fixed finite left part, and a fair coin
 whether a given column of such a row is eventually periodic with probability `0`. This module shows that the facts used so far cannot
 settle it. They hold for Rule 210, `left xor (not center and right)` (`Rule30Realization.g210`), and there the probability is not `0`.
 
-* `one_column`: for every rule `left xor g (center, right)` with `g 0 0 = 0`, `g 0 1 = 1` (Rules 30, 90, 150 and 210) and every row with
+* `Rule30Realization.evolG_one_column`: for every rule `left xor g (center, right)` with `g 0 0 = 0`, `g 0 1 = 1` (Rules 30, 90, 150 and 210) and every row with
   a leftmost black cell at most one column is eventually periodic. `masked` is the masked form.
 * `hidden`: under Rule 210 let the leftmost black cell be at `0` and let the next one, if there is one, come after an even number of white
   cells. Then at tick `t` all cells at or left of `t` are those of the single black cell. The rest of the row is never seen there.
@@ -26,8 +26,8 @@ a black center cell does this too, but no such cell can move to the right with s
 
 **What this does not show.** The shares are not formalized; the theorems are about single rows. It does not say that the probability is positive for Rule 30.
 
-**Related work.** `Rule30Realization.barrier` has the same message for the single black cell, `Rule30FiniteConfigs` has `one_column` for Rule 30.
-The argument for `one_column` is due to E. Jen: *Aperiodicity in one-dimensional cellular automata*, Los Alamos report LA-UR-90-761 (1990),
+**Related work.** `Rule30Realization.barrier` has the same message for the single black cell, `Rule30FiniteConfigs.jen` is the one-column theorem for Rule 30.
+Its argument is due to E. Jen: *Aperiodicity in one-dimensional cellular automata*, Los Alamos report LA-UR-90-761 (1990),
 where Rule 210 is on the list.
 -/
 
@@ -36,7 +36,7 @@ where Rule 210 is on the list.
 namespace Ruliology.CellularAutomata.Rule30Rule210Coins
 open Rule30Jen Rule30Realization
 
-/-! ### At most one column repeats, for every rule of this form -/
+/-! ### Beside a repeating column, for every rule of this form -/
 
 section general
 variable {g : Bool → Bool → Bool} {x : Int → Bool} {lo : Int}
@@ -48,67 +48,12 @@ theorem masked (g00 : g false false = false) (g01 : g false true = true) (one : 
     ¬ EventuallyPeriodic fun t => g (evolG g x t i) (evolG g x t (i + 1)) := by
   intro h'
   obtain ⟨T, P, hP, per, per'⟩ := common_period h h'
-  refine evolG_not_neighbors g00 g01 one zero (i - 1) ⟨T, P, hP, fun t ht => ?_⟩ (by rwa [show i - 1 + 1 = i by omega])
+  refine absurd (evolG_one_column g00 g01 one zero (j := i - 1) (k := i) ⟨T, P, hP, fun t ht => ?_⟩ h) (by omega)
   show evolG g x (t + P) (i - 1) = evolG g x t (i - 1)
   have a : evolG g x (t + P + 1) i = evolG g x (t + 1) i := by
     rw [show t + P + 1 = t + 1 + P by omega]; exact per (t + 1) (by omega)
   rw [evolG_solve_left, evolG_solve_left t, a]
   exact congrArg _ (per' t ht)
-
-/-- The cells strictly between the columns `j` and `k` at tick `t`. -/
-def strip (g : Bool → Bool → Bool) (x : Int → Bool) (j k : Int) (t : Nat) : List Bool :=
-  (List.range (k - j - 1).toNat).map fun r : Nat => evolG g x t (j + 1 + r)
-
-theorem strip_agree {j k : Int} {a b : Nat} (hs : strip g x j k a = strip g x j k b)
-    (hb : ∀ r, evolG g x (a + r) j = evolG g x (b + r) j ∧ evolG g x (a + r) k = evolG g x (b + r) k) :
-    ∀ r i, j ≤ i → i ≤ k → evolG g x (a + r) i = evolG g x (b + r) i := by
-  intro r
-  induction r with
-  | zero =>
-    intro i h1 h2
-    by_cases e1 : i = j
-    · rw [e1]; exact (hb 0).1
-    by_cases e2 : i = k
-    · rw [e2]; exact (hb 0).2
-    have := List.map_inj_left.1 hs (i - j - 1).toNat (List.mem_range.2 (by omega))
-    rwa [show j + 1 + (((i - j - 1).toNat : Nat) : Int) = i by omega] at this
-  | succ r ih =>
-    intro i h1 h2
-    by_cases e1 : i = j
-    · rw [e1]; exact (hb (r + 1)).1
-    by_cases e2 : i = k
-    · rw [e2]; exact (hb (r + 1)).2
-    show xor (evolG g x (a + r) (i - 1)) (g (evolG g x (a + r) i) (evolG g x (a + r) (i + 1))) =
-      xor (evolG g x (b + r) (i - 1)) (g (evolG g x (b + r) i) (evolG g x (b + r) (i + 1)))
-    rw [ih (i - 1) (by omega) (by omega), ih i (by omega) (by omega), ih (i + 1) (by omega) (by omega)]
-
-/-- Right of a repeating column and left of another one the next column repeats too. -/
-theorem between {j k : Int} (hjk : j + 1 < k) (hj : EventuallyPeriodic fun t => evolG g x t j)
-    (hk : EventuallyPeriodic fun t => evolG g x t k) : EventuallyPeriodic fun t => evolG g x t (j + 1) := by
-  obtain ⟨T, P, hP, hpj, hpk⟩ := common_period hj hk
-  obtain ⟨m, n, hmn, -, he⟩ := pigeonhole (k - j - 1).toNat (fun m => strip g x j k (T + m * P))
-    (fun m => by simp only [strip, List.length_map, List.length_range])
-  have le : m * P ≤ n * P := Nat.mul_le_mul_right _ (by omega)
-  have sub : (n - m) * P = n * P - m * P := Nat.sub_mul ..
-  refine ⟨T + m * P, (n - m) * P, Nat.mul_pos (by omega) hP, fun t ht => ?_⟩
-  have key := strip_agree he (fun r => ⟨?_, ?_⟩) (t - (T + m * P)) (j + 1) (by omega) (by omega)
-  · rw [show T + m * P + (t - (T + m * P)) = t by omega, show T + n * P + (t - (T + m * P)) = t + (n - m) * P by omega] at key
-    exact key.symm
-  · rw [show T + n * P + r = (T + m * P + r) + (n - m) * P by omega]
-    exact (periodic_mul (f := fun t => evolG g x t j) hpj (n - m) _ (by omega)).symm
-  · rw [show T + n * P + r = (T + m * P + r) + (n - m) * P by omega]
-    exact (periodic_mul (f := fun t => evolG g x t k) hpk (n - m) _ (by omega)).symm
-
-/-- **At most one column repeats**, for every rule `left xor g (center, right)` with `g 0 0 = 0` and `g 0 1 = 1` and every row with a
-leftmost black cell. -/
-theorem one_column (g00 : g false false = false) (g01 : g false true = true) (one : x lo = true) (zero : ∀ p, p < lo → x p = false)
-    {j k : Int} (hj : EventuallyPeriodic fun t => evolG g x t j) (hk : EventuallyPeriodic fun t => evolG g x t k) : j = k := by
-  have lt : ∀ a b : Int, a < b → (EventuallyPeriodic fun t => evolG g x t a) → (EventuallyPeriodic fun t => evolG g x t b) → False := by
-    intro a b h ha hb
-    by_cases e : b = a + 1
-    · subst e; exact evolG_not_neighbors g00 g01 one zero a ha hb
-    · exact evolG_not_neighbors g00 g01 one zero a ha (between (by omega) ha hb)
-  exact Classical.byContradiction fun ne => (Int.lt_or_gt_of_ne ne).elim (lt j k · hj hk) (lt k j · hk hj)
 
 end general
 
@@ -226,7 +171,7 @@ theorem black_black (one : x 1 = true) : (∀ t : Nat, evolG g210 x (t + 1) 0 = 
   have c : EventuallyPeriodic fun t => evolG g210 x t 0 := ⟨1, 1, by omega, fun t ht => by
     obtain ⟨s, rfl⟩ : ∃ s, t = s + 1 := ⟨t - 1, by omega⟩
     exact (white (s + 1)).trans (white s).symm⟩
-  exact absurd (one_column rfl rfl zero left c h) (by decide)
+  exact absurd (evolG_one_column rfl rfl zero left c h) (by decide)
 
 end
 

@@ -20,7 +20,7 @@ is forced. So a sequence of coins `c` draws one undisturbed row, `start c`:
 * `every_beginning`: every finite sequence of coins continues to one for which no column is eventually periodic.
 
 Proof. Moving one column sideways permutes the coin words of every length (`back`). Two columns of one strip do not
-both repeat (`apart`: the argument of `Rule30DrivenLeft.no_periodic_adjacent` with an explicit deadline). So the words
+both repeat (`apart`: the argument of `Rule30DrivenLeft.no_two_periodic` with an explicit deadline). So the words
 for which a given column repeats have many disjoint copies of equal number (`few_repeat`).
 
 Limits. A single start may be an exception. The row with one black cell is not undisturbed, its right half is white, so

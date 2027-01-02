@@ -40,6 +40,7 @@ public import Ruliology.CellularAutomata.Rule30SameAgeLucasCarry
 public import Ruliology.CellularAutomata.Rule30RecordCharge
 public import Ruliology.CellularAutomata.Rule30DifferenceOrder
 public import Ruliology.CellularAutomata.Rule30WhiteSeed
+public import Ruliology.CellularAutomata.Rule30JenFixedRules
 public import Ruliology.CellularAutomata.Rule30Realization
 public import Ruliology.CellularAutomata.Rule30SlabColumnHistory
 public import Ruliology.CellularAutomata.Rule30HalfAgeOrigin

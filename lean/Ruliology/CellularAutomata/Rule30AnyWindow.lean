@@ -3,6 +3,7 @@ module
 public import Ruliology.CellularAutomata.Rule30CABarriers
 public import Ruliology.CellularAutomata.Rule30Diagonals
 public import Ruliology.CellularAutomata.Rule30EveryWidth
+public import Ruliology.CellularAutomata.Rule30JenFixedRules
 public import Ruliology.CellularAutomata.Rule30NinetyWest
 public import Ruliology.CellularAutomata.Rule30PeriodTwoSideways
 public import Ruliology.CellularAutomata.Rule30ZeroBoundary
@@ -22,8 +23,6 @@ own fixed rule, one of the elementary rules 30, 60, 90, 170 and 240. So a proof 
   `53(n+1) < 2^N`.
 * `question_one_window`: the same for `Rule30ZeroBoundary.Q01`, the open question behind period 2. With Rule 30 at the depths `1, …, 2m+1`, one copying cell behind them and
   Rule 90 at all greater depths, a finite start keeps the cell beside the white wall black at every even tick. No column behind the wall is eventually periodic.
-* `jen`: Jen's theorem in general. Let every cell have its own fixed rule, let every cell up to `j` add its left neighbor to something, and let the leftmost black cell move left
-  by one cell in every tick. Then the column `j` and a column right of it are not both eventually periodic.
 
 Jen's theorem is the point of `any_window`. Without it the statement would be easy: two cells that stay white cut the window off, and then everything in it repeats.
 
@@ -38,8 +37,7 @@ Jen's theorem is the point of `any_window`. Without it the statement would be ea
 5. `dif_pow`: a block of `2^N` cells with Rule 60 remembers one period. Its last cell has period `2^N` while the cell before the block is white, and a black input flips one tick
    of the period for good. So the left half-line delivers every letter twice, `2^N` ticks apart.
 6. `west_early`: the signal beside the window is black at first. By 2. the window forgets the single black cell, and from then on it repeats.
-7. `between`: if two columns repeat, then the strip between them repeats too, because it is a finite machine with repeating inputs. So two neighboring columns repeat, then all
-   columns left of them (`neighbors`), and the moving left edge forbids that.
+7. `Rule30JenFixedRules.jen`: the moving left edge forbids that two columns repeat, here for every world in which each cell has its own fixed rule.
 
 **Related modules.** `Rule30Realization.barrier` has relatives of Rule 30 with the same left edge and with Jen's theorem whose centers are eventually white, and
 `Rule30Rule210Coins` uses one of them, Rule 210, for random right halves. They differ from Rule 30 at every cell. Worlds with Rule 30 at every cell, a repeating center and
@@ -58,6 +56,7 @@ namespace Ruliology.CellularAutomata.Rule30AnyWindow
 
 open Rule30Jen (rule cell cell_left EventuallyPeriodic periodic_mul common_period allLists mem_allLists)
 open Rule30EveryWidth (west checker)
+open Rule30JenFixedRules (jen)
 open Rule30EasternChannelAndEntropy (stripEvol stripEvol_zero_col stripEvol_east_col)
 open Rule30CABarriers (xorSum xorSum_congr xorSum_false xorSum_xor xorSum_single)
 
@@ -259,85 +258,6 @@ theorem last_letter (h : Beat m a N T c b f) : letter m a c b f m = true := by
   have := west_flip (c := c) (c' := c) (g := f) (g' := b) m (2^a-1-m) (2^a-1-m) (fun _ _ => rfl)
     (fun s hs => by rw [h.read, no_pulse (by omega), Bool.xor_false]) (by rw [h.read, show 2^a-1-m+m = 2^a-1 by omega, pulse_first, Bool.xor_true])
   rw [letter, this]; cases west c b (m+1) (2^a-1-m) <;> rfl
-
-/-! ## Jen's theorem for every world that passes on the left neighbor -/
-
-/-- **Two neighboring columns.** Up to cell `K` every cell adds its left neighbor to some function of itself, its right neighbor, its place and the tick, and these functions
-repeat with the tick from some tick on. If the leftmost black cell moves left by one cell in every tick, then no two neighboring columns up to `K + 1` are both eventually
-periodic. -/
-theorem neighbors {x : Nat → Int → Bool} {G : Nat → Int → Bool → Bool → Bool} {K e : Int}
-    (step : ∀ t p, p ≤ K → x (t+1) p = xor (x t (p-1)) (G t p (x t p) (x t (p+1))))
-    {S Q : Nat} (hQ : 0 < Q) (loop : ∀ p a b t, S ≤ t → G (t+Q) p a b = G t p a b)
-    (edge : ∀ t : Nat, x t (e-t) = true ∧ ∀ p, p < e-t → x t p = false) {p : Int} (hp : p ≤ K)
-    (h0 : EventuallyPeriodic fun t => x t p) (h1 : EventuallyPeriodic fun t => x t (p+1)) : False := by
-  obtain ⟨T, P, hP, c0, c1⟩ := common_period h0 h1
-  have g : ∀ p a b t, S + T ≤ t → G (t+P*Q) p a b = G t p a b := fun p a b t ht => periodic_mul (f := fun t => G t p a b) (loop p a b) P t (by omega)
-  have all : ∀ n : Nat, (∀ t, S + T ≤ t → x (t+P*Q) (p-n) = x t (p-n)) ∧ ∀ t, S + T ≤ t → x (t+P*Q) (p-n+1) = x t (p-n+1) := by
-    intro n
-    induction n with
-    | zero =>
-      rw [Nat.mul_comm P Q, show p - ((0 : Nat):Int) = p by omega]
-      exact ⟨fun t ht => periodic_mul (f := fun t => x t p) c0 Q t (by omega), fun t ht => periodic_mul (f := fun t => x t (p+1)) c1 Q t (by omega)⟩
-    | succ n ih =>
-      rw [show p - ((n+1 : Nat):Int) = p-n-1 by omega, show p-n-1+1 = p-n by omega]
-      refine ⟨fun t ht => ?_, ih.1⟩
-      have s := step t (p-n) (by omega)
-      have s' := step (t+P*Q) (p-n) (by omega)
-      rw [show t+P*Q+1 = t+1+P*Q by omega, ih.1 (t+1) (by omega), ih.1 t ht, ih.2 t ht, g _ _ _ t ht, s] at s'
-      exact (Bool.xor_left_inj.1 s').symm
-  obtain ⟨n, t, hn, ht⟩ : ∃ n t : Nat, p - n = e - t ∧ S + T + P*Q ≤ t :=
-    ⟨(p-e).toNat + S + T + P*Q, (e-p).toNat + S + T + P*Q, by omega, by omega⟩
-  have := (all n).1 (t-P*Q) (by omega)
-  have pos := Nat.mul_pos hP hQ
-  rw [show t-P*Q+P*Q = t by omega, hn, (edge t).1, (edge (t-P*Q)).2 _ (by omega)] at this
-  cases this
-
-/-- **Between two columns that repeat everything repeats**, if the cells between them follow fixed rules. -/
-theorem between {x : Nat → Int → Bool} {F : Int → Bool → Bool → Bool → Bool} {j k : Int} (hjk : j+1 < k)
-    (step : ∀ t p, j < p → p < k → x (t+1) p = F p (x t (p-1)) (x t p) (x t (p+1)))
-    (hj : EventuallyPeriodic fun t => x t j) (hk : EventuallyPeriodic fun t => x t k) : EventuallyPeriodic fun t => x t (j+1) := by
-  obtain ⟨T, P, hP, pj, pk⟩ := common_period hj hk
-  obtain ⟨a, b, hab, -, he⟩ := Rule30Jen.pigeonhole (k-j-1).toNat (fun q => (List.range (k-j-1).toNat).map fun i : Nat => x (T+q*P) (j+1+i)) fun _ => by simp
-  have he := List.map_inj_left.1 he
-  have le : a*P ≤ b*P := Nat.mul_le_mul_right _ (by omega)
-  have far : ∀ t, T+b*P+t = T+a*P+t+(b-a)*P := fun t => by rw [Nat.sub_mul]; omega
-  have ends : ∀ t p, p = j ∨ p = k → x (T+b*P+t) p = x (T+a*P+t) p := fun t p hp => by
-    rw [far]; rcases hp with rfl | rfl
-    · exact periodic_mul (f := fun t => x t p) pj _ _ (by omega)
-    · exact periodic_mul (f := fun t => x t p) pk _ _ (by omega)
-  have key : ∀ t p, j ≤ p → p ≤ k → x (T+b*P+t) p = x (T+a*P+t) p := by
-    intro t
-    induction t with
-    | zero =>
-      intro p h1 h2
-      by_cases e : p = j ∨ p = k
-      · exact ends 0 p e
-      · have := he (p-j-1).toNat (List.mem_range.2 (by omega))
-        rw [show j+1+(((p-j-1).toNat : Nat):Int) = p by omega] at this
-        exact this.symm
-    | succ t ih =>
-      intro p h1 h2
-      by_cases e : p = j ∨ p = k
-      · exact ends _ p e
-      · rw [← Nat.add_assoc, ← Nat.add_assoc, step _ p (by omega) (by omega), step _ p (by omega) (by omega), ih _ (by omega) (by omega), ih _ (by omega) (by omega),
-          ih _ (by omega) (by omega)]
-  refine ⟨T+a*P, (b-a)*P, Nat.mul_pos (by omega) hP, fun t ht => ?_⟩
-  have := key (t-(T+a*P)) (j+1) (by omega) (by omega)
-  rw [far, show T+a*P+(t-(T+a*P)) = t by omega] at this
-  exact this
-
-/-- **Jen's theorem, general form.** Let every cell left of `k` have its own fixed rule, and let the cells up to `j < k` add their left neighbor to something. If the leftmost
-black cell moves left by one cell in every tick, then the columns `j` and `k` are not both eventually periodic. -/
-theorem jen {x : Nat → Int → Bool} {F : Int → Bool → Bool → Bool → Bool} {e j k : Int} (hjk : j < k)
-    (step : ∀ t p, p < k → x (t+1) p = F p (x t (p-1)) (x t p) (x t (p+1))) (additive : ∀ p, p ≤ j → ∀ l a b, F p l a b = xor l (F p false a b))
-    (edge : ∀ t : Nat, x t (e-t) = true ∧ ∀ p, p < e-t → x t p = false)
-    (h0 : EventuallyPeriodic fun t => x t j) (h1 : EventuallyPeriodic fun t => x t k) : False := by
-  have next : EventuallyPeriodic fun t => x t (j+1) := by
-    by_cases e : k = j+1
-    · rwa [e] at h1
-    · exact between (by omega) (fun t p _ hp => step t p hp) h0 h1
-  exact neighbors (K := j) (S := 0) (Q := 1) (G := fun _ p a b => F p false a b) (fun t p hp => by rw [step t p (by omega), additive p hp]) (by omega)
-    (fun _ _ _ _ _ => rfl) edge (Int.le_refl j) h0 next
 
 /-! ## The columns follow Rule 30 -/
 

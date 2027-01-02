@@ -1,6 +1,7 @@
 module
 
 public import Ruliology.CellularAutomata.Rule30Jen
+public import Ruliology.CellularAutomata.Rule30JenFixedRules
 
 /-!
 # Rule 30: every column is realizable, and Jen's hypotheses do not decide Problem 1
@@ -22,9 +23,9 @@ Two barriers for proofs of Problem 1.
 **Rules 90, 150 and 210.** Consider `left xor g(center, right)` for any `g` with `g 0 0 = 0` and
 `g 0 1 = 1`, from a row with a leftmost black cell (`evolG g x`) or from a single black cell
 (`run g`); rule 30 is `g = or` (`run30_eq_cell`).
-* `evolG_not_neighbors`: every such rule is left-permutive with a left edge moving one cell per
-  step, and Jen's adjacent-column theorem holds for it verbatim. `run_not_adjacent` is the case of
-  a single black cell.
+* `evolG_one_column`: every such rule is left-permutive with a left edge moving one cell per
+  step, and Jen's theorem holds for it verbatim. `run_not_adjacent` is the case of neighboring
+  columns and a single black cell.
 * `center90`, `center150`, `center210`, `barrier`: for `g = fun _ r => r` (rule 90),
   `g = xor` (rule 150) and `g = fun c r => !c && r` (rule 210, nonlinear and not right-permutive,
   like rule 30) the single-seed center column is eventually constant. So left-permutivity, the
@@ -292,29 +293,14 @@ theorem evolG_solve_left (t : Nat) (i : Int) : evolG g x t (i - 1) = xor (evolG 
     (g (evolG g x t i) (evolG g x t (i + 1)))
   cases evolG g x t (i - 1) <;> cases g (evolG g x t i) (evolG g x t (i + 1)) <;> rfl
 
-/-- **Jen's adjacent-column theorem for every rule `left xor g (center, right)`** with `g 0 0 = 0` and `g 0 1 = 1`, and every row with a
-leftmost black cell: two neighboring columns do not both repeat. -/
-theorem evolG_not_neighbors (g00 : g false false = false) (g01 : g false true = true) (one : x lo = true) (zero : ∀ p, p < lo → x p = false)
-    (i : Int) (h0 : EventuallyPeriodic fun t => evolG g x t i) (h1 : EventuallyPeriodic fun t => evolG g x t (i + 1)) : False := by
-  obtain ⟨T, P, hP, h0, h1⟩ := common_period h0 h1
-  have all : ∀ m : Nat, (∀ t, T ≤ t → evolG g x (t + P) (i - m) = evolG g x t (i - m)) ∧
-      ∀ t, T ≤ t → evolG g x (t + P) (i - m + 1) = evolG g x t (i - m + 1) := by
-    intro m
-    induction m with
-    | zero => simpa using ⟨h0, h1⟩
-    | succ m ih =>
-      refine ⟨fun t ht => ?_, ?_⟩
-      · have e : i - ((m + 1 : Nat) : Int) = i - (m : Int) - 1 := by omega
-        rw [e, evolG_solve_left, evolG_solve_left t, show t + P + 1 = (t + 1) + P by omega, ih.1 (t + 1) (by omega), ih.1 t ht, ih.2 t ht]
-      · rw [show i - ((m + 1 : Nat) : Int) + 1 = i - (m : Int) by omega]
-        exact ih.1
-  obtain ⟨m, hm⟩ : ∃ m : Nat, i - lo + T + P + 1 ≤ m := ⟨(i - lo + T + P + 1).toNat, by omega⟩
-  obtain ⟨t, ht⟩ : ∃ t : Nat, (t : Int) = lo - (i - m) := ⟨(lo - (i - m)).toNat, by omega⟩
-  have per := (all m).1 (t - P) (by omega)
-  have edge := evolG_left_edge g00 g01 one zero t
-  rw [show lo - (t : Int) = i - m by omega] at edge
-  rw [show t - P + P = t by omega, edge, evolG_white_left g00 zero (t - P) _ (by omega)] at per
-  exact absurd per (by decide)
+/-- **Jen's theorem for every rule `left xor g (center, right)`** with `g 0 0 = 0` and `g 0 1 = 1`, and every row with a leftmost black cell:
+at most one column repeats. -/
+theorem evolG_one_column (g00 : g false false = false) (g01 : g false true = true) (one : x lo = true) (zero : ∀ p, p < lo → x p = false)
+    {j k : Int} (hj : EventuallyPeriodic fun t => evolG g x t j) (hk : EventuallyPeriodic fun t => evolG g x t k) : j = k := by
+  have lt : ∀ a b : Int, a < b → (EventuallyPeriodic fun t => evolG g x t a) → (EventuallyPeriodic fun t => evolG g x t b) → False :=
+    fun a b h ha hb => Rule30JenFixedRules.jen (x := evolG g x) (F := fun _ l a b => xor l (g a b)) (e := lo) h (fun _ _ _ => rfl)
+      (fun _ _ l a b => by rw [Bool.false_xor]) (fun t => ⟨evolG_left_edge g00 g01 one zero t, evolG_white_left g00 zero t⟩) ha hb
+  exact Classical.byContradiction fun ne => (Int.lt_or_gt_of_ne ne).elim (lt j k · hj hk) (lt k j · hk hj)
 
 end general
 
@@ -339,11 +325,12 @@ theorem run_left_edge (g : Bool → Bool → Bool) (g00 : g false false = false)
   have h := evolG_left_edge (x := seed) (lo := 0) g00 g01 rfl (fun q hq => decide_eq_false (by omega)) t
   rwa [run_eq_evolG, show -(t : Int) = 0 - t by omega]
 
-/-- `evolG_not_neighbors` from a single black cell. -/
+/-- `evolG_one_column` for two neighboring columns from a single black cell. -/
 theorem run_not_adjacent (g : Bool → Bool → Bool) (g00 : g false false = false) (g01 : g false true = true) (i : Int)
     (h0 : EventuallyPeriodic fun t => run g t i) (h1 : EventuallyPeriodic fun t => run g t (i + 1)) : False := by
   simp only [run_eq_evolG] at h0 h1
-  exact evolG_not_neighbors (x := seed) (lo := 0) g00 g01 rfl (fun q hq => decide_eq_false (by omega)) i h0 h1
+  have := evolG_one_column (x := seed) (lo := 0) g00 g01 rfl (fun q hq => decide_eq_false (by omega)) h0 h1
+  omega
 
 /-! ### Rules 90, 150 and 210: the center column is eventually constant -/
 

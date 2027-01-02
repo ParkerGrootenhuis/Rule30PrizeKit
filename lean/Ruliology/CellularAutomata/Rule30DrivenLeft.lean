@@ -1,5 +1,6 @@
 module
 
+public import Ruliology.CellularAutomata.Rule30JenFixedRules
 public import Ruliology.CellularAutomata.Rule30MaskedJen
 
 /-!
@@ -14,8 +15,7 @@ on: driven by the real center column (`cell_eq_L`), or, by the effective boundar
 **Driven-left Jen.** Let the start `s` be finite and nonzero on the left: its leftmost black
 cell is at `-m`, `m ≥ 1`, and everything further left is white.
 * `edge`: the leftmost black cell of `L c s t` is at `-(m + t)`, whatever the driver.
-* `no_periodic_adjacent`: two adjacent columns `i, i + 1` with `i + 1 ≤ 0` are never both
-  eventually periodic.
+* `no_two_periodic`: two different columns at or left of `0` are never both eventually periodic.
 * `col_neg_one_not_periodic`, `no_periodic_column`: **if the driver is eventually periodic, no
   column `q < 0` of the driven left half is eventually periodic.** So the left half has no
   absorbing words: whatever the start, an eventually periodic driver never makes a column of the
@@ -37,7 +37,7 @@ cell is at `-m`, `m ≥ 1`, and everything further left is white.
   the next center cell.)
 
 Source: E. Jen, *Global properties of cellular automata*, J. Stat. Phys. 43 (1986) 219–242; the
-argument here is Jen's, run inside the half-line.
+argument here is Jen's, run inside the half-line (`Rule30JenFixedRules.jen`).
 -/
 
 @[expose] public section
@@ -94,138 +94,34 @@ theorem edge {m : Nat} (hs0 : ∀ p : Int, p < -(m : Int) → s p = false) (hs1 
         show -(((m + (t + 1) : Nat)) : Int) + 1 = -((m + t : Nat) : Int) by omega, ih.2]
       rfl
 
-theorem periodic_left {T P : Nat} {i : Int} (hi : i < 0)
-    (h0 : ∀ t, T ≤ t → L c s (t + P) i = L c s t i)
-    (h1 : ∀ t, T ≤ t → L c s (t + P) (i + 1) = L c s t (i + 1)) :
-    ∀ t, T ≤ t → L c s (t + P) (i - 1) = L c s t (i - 1) := by
-  intro t ht
-  rw [L_left _ hi, L_left t hi, show t + P + 1 = (t + 1) + P by omega, h0 (t + 1) (by omega),
-    h0 t ht, h1 t ht]
-
-/-- Two adjacent periodic columns `i, i+1` (with `i < 0`) make every column to their left periodic. -/
-theorem periodic_left_all {T P : Nat} {i : Int} (hi : i < 0)
-    (h0 : ∀ t, T ≤ t → L c s (t + P) i = L c s t i)
-    (h1 : ∀ t, T ≤ t → L c s (t + P) (i + 1) = L c s t (i + 1)) :
-    ∀ n : Nat, (∀ t, T ≤ t → L c s (t + P) (i - n) = L c s t (i - n)) ∧
-      ∀ t, T ≤ t → L c s (t + P) (i - n + 1) = L c s t (i - n + 1) := by
-  intro n
-  induction n with
-  | zero => simpa using ⟨h0, h1⟩
-  | succ n ih =>
-    refine ⟨?_, ?_⟩
-    · have := periodic_left (by omega) ih.1 ih.2
-      rwa [show i - (n : Int) - 1 = i - ((n + 1 : Nat) : Int) by omega] at this
-    · rw [show i - ((n + 1 : Nat) : Int) + 1 = i - (n : Int) by omega]
-      exact ih.1
-
-/-- Far to the left, the edge reaches every column once: no column there is periodic. -/
-theorem no_left_periodic {m : Nat} (hs0 : ∀ p : Int, p < -(m : Int) → s p = false)
-    (hs1 : s (-(m : Int)) = true) (hm : 0 < m) {T P : Nat} (hP : 0 < P) {i : Int}
-    (h : ∀ n : Nat, ∀ t, T ≤ t → L c s (t + P) (i - n) = L c s t (i - n)) : False := by
-  -- a column q ≤ i with q ≤ -(m + T + P) - 1
-  let q : Int := min i (-((m + T + P : Nat) : Int) - 1)
-  have hq : q ≤ i := Int.min_le_left _ _
-  have hq' : q ≤ -((m + T + P : Nat) : Int) - 1 := Int.min_le_right _ _
-  -- the edge is at column q at time t₁ = -q - m
-  obtain ⟨t₁, ht₁⟩ : ∃ t₁ : Nat, (t₁ : Int) = -q - m := ⟨(-q - m).toNat, by omega⟩
-  have hper := h (i - q).toNat (t₁ - P) (by omega)
-  rw [show i - (((i - q).toNat : Nat) : Int) = q by omega, show t₁ - P + P = t₁ by omega] at hper
-  have hedge : L c s t₁ q = true := by
-    have := (edge (c := c) hs0 hs1 hm t₁).2
-    rwa [show -((m + t₁ : Nat) : Int) = q by omega] at this
-  have hwhite : L c s (t₁ - P) q = false :=
-    (edge (c := c) hs0 hs1 hm (t₁ - P)).1 q (by omega)
-  rw [hedge, hwhite] at hper
-  exact absurd hper (by decide)
-
-/-- **Adjacent columns.** In the driven left half (finite-support nonzero start), two adjacent
-columns `i, i + 1` with `i + 1 ≤ 0` are never both eventually periodic. -/
-theorem no_periodic_adjacent {m : Nat} (hs0 : ∀ p : Int, p < -(m : Int) → s p = false)
-    (hs1 : s (-(m : Int)) = true) (hm : 0 < m) {i : Int} (hi : i < 0)
-    (h0 : EventuallyPeriodic fun t => L c s t i)
-    (h1 : EventuallyPeriodic fun t => L c s t (i + 1)) : False := by
-  obtain ⟨T, P, hP, hp0, hp1⟩ := common_period h0 h1
-  exact no_left_periodic hs0 hs1 hm hP fun n => (periodic_left_all hi hp0 hp1 n).1
-
-/-- **No left absorption.** If the driver `c` is eventually periodic, column `-1` of the driven
-left half is not eventually periodic, whatever the (finite-support, nonzero) start state. -/
-theorem col_neg_one_not_periodic {m : Nat} (hs0 : ∀ p : Int, p < -(m : Int) → s p = false)
-    (hs1 : s (-(m : Int)) = true) (hm : 0 < m) (hc : EventuallyPeriodic c) :
-    ¬ EventuallyPeriodic fun t => L c s t (-1) := by
-  intro hx
-  refine no_periodic_adjacent hs0 hs1 hm (i := -1) (by omega) hx ?_
-  obtain ⟨T, P, hP, h⟩ := hc
-  exact ⟨T, P, hP, fun t ht => by simp only [show (-1 : Int) + 1 = 0 by omega, L_col0]; exact h t ht⟩
-
-/-! ### Non-adjacent columns: the strip between column `j` and column `k ≤ 0` -/
-
-/-- The cells strictly between columns `j` and `k` at step `t`. -/
-def strip (c : Nat → Bool) (s : Int → Bool) (j k : Int) (t : Nat) : List Bool :=
-  (List.range (k - j - 1).toNat).map fun (r : Nat) => L c s t (j + 1 + (r : Int))
-
-set_option linter.unusedSimpArgs false in
-theorem strip_agree {j k : Int} (hjk : j < k) (hk : k ≤ 0) {t₁ t₂ : Nat}
-    (hs : strip c s j k t₁ = strip c s j k t₂)
-    (hb : ∀ r, L c s (t₁ + r) j = L c s (t₂ + r) j ∧ L c s (t₁ + r) k = L c s (t₂ + r) k) :
-    ∀ r, ∀ i, j ≤ i → i ≤ k → L c s (t₁ + r) i = L c s (t₂ + r) i := by
-  intro r
-  induction r with
-  | zero =>
-    intro i hi1 hi2
-    by_cases e1 : i = j
-    · subst e1; exact (hb 0).1
-    by_cases e2 : i = k
-    · subst e2; exact (hb 0).2
-    have := congrArg (fun l => l.getD (i - j - 1).toNat false) hs
-    simp only [strip, List.getD_eq_getElem?_getD, List.getElem?_map,
-      List.getElem?_range (show (i - j - 1).toNat < (k - j - 1).toNat by omega),
-      Option.map_some, Option.getD_some] at this
-    rwa [show j + 1 + (((i - j - 1).toNat : Nat) : Int) = i by omega] at this
-  | succ r ih =>
-    intro i hi1 hi2
-    by_cases e1 : i = j
-    · subst e1; exact (hb (r + 1)).1
-    by_cases e2 : i = k
-    · subst e2; exact (hb (r + 1)).2
-    rw [show t₁ + (r + 1) = (t₁ + r) + 1 by omega, show t₂ + (r + 1) = (t₂ + r) + 1 by omega,
-      L_succ (by omega), L_succ (by omega)]
-    rw [ih (i - 1) (by omega) (by omega), ih i (by omega) (by omega), ih (i + 1) (by omega) (by omega)]
-
-theorem between_periodic {j k : Int} (hjk : j + 1 < k) (hk : k ≤ 0)
-    (hj : EventuallyPeriodic fun t => L c s t j) (hk' : EventuallyPeriodic fun t => L c s t k) :
-    EventuallyPeriodic fun t => L c s t (j + 1) := by
-  obtain ⟨T, P, hP, hpj, hpk⟩ := common_period hj hk'
-  obtain ⟨m, n, hmn, -, he⟩ := pigeonhole (k - j - 1).toNat (fun m => strip c s j k (T + m * P))
-    (fun m => by simp only [strip, List.length_map, List.length_range])
-  refine ⟨T + m * P, (n - m) * P, Nat.mul_pos (by omega) hP, fun t ht => ?_⟩
-  have key := strip_agree (by omega) hk he (fun r => ⟨?_, ?_⟩) (t - (T + m * P)) (j + 1)
-    (by omega) (by omega)
-  · rw [show T + m * P + (t - (T + m * P)) = t by omega,
-      show T + n * P + (t - (T + m * P)) = t + (n - m) * P by
-        rw [Nat.sub_mul]; have : m * P ≤ n * P := Nat.mul_le_mul_right _ (by omega); omega] at key
-    exact key.symm
-  · rw [show T + n * P + r = (T + m * P + r) + (n - m) * P by
-      rw [Nat.sub_mul]; have : m * P ≤ n * P := Nat.mul_le_mul_right _ (by omega); omega]
-    exact (periodic_mul (f := fun t => L c s t j) hpj (n - m) _ (by omega)).symm
-  · rw [show T + n * P + r = (T + m * P + r) + (n - m) * P by
-      rw [Nat.sub_mul]; have : m * P ≤ n * P := Nat.mul_le_mul_right _ (by omega); omega]
-    exact (periodic_mul (f := fun t => L c s t k) hpk (n - m) _ (by omega)).symm
+/-- **Jen's theorem in the driven left half** (finite-support nonzero start): two different columns
+at or left of `0` are never both eventually periodic, whatever the driver. -/
+theorem no_two_periodic {m : Nat} (hs0 : ∀ p : Int, p < -(m : Int) → s p = false)
+    (hs1 : s (-(m : Int)) = true) (hm : 0 < m) {j k : Int} (hjk : j < k) (hk : k ≤ 0)
+    (h0 : EventuallyPeriodic fun t => L c s t j)
+    (h1 : EventuallyPeriodic fun t => L c s t k) : False := by
+  refine Rule30JenFixedRules.jen (x := L c s) (F := fun _ => rule) (e := -(m : Int)) hjk
+    (fun t p hp => L_succ (by omega)) (fun _ _ l a b => by cases l <;> cases a <;> cases b <;> rfl)
+    (fun t => ?_) h0 h1
+  have h := edge (c := c) hs0 hs1 hm t
+  rw [show -((m + t : Nat) : Int) = -(m : Int) - t by omega] at h
+  exact ⟨h.2, h.1⟩
 
 /-- **No column of the driven left half is eventually periodic** when the driver is eventually
 periodic (finite-support nonzero start). -/
 theorem no_periodic_column {m : Nat} (hs0 : ∀ p : Int, p < -(m : Int) → s p = false)
     (hs1 : s (-(m : Int)) = true) (hm : 0 < m) (hc : EventuallyPeriodic c) {q : Int} (hq : q < 0)
     (hcol : EventuallyPeriodic fun t => L c s t q) : False := by
-  have hc' : EventuallyPeriodic fun t => L c s t 0 := by
-    obtain ⟨T, P, hP, h⟩ := hc
-    exact ⟨T, P, hP, fun t ht => by simp only [L_col0]; exact h t ht⟩
-  by_cases hadj : q = -1
-  · subst hadj
-    exact no_periodic_adjacent hs0 hs1 hm (i := -1) (by omega) hcol
-      (by simpa [show (-1 : Int) + 1 = 0 by omega] using hc')
-  · have hnext := between_periodic (j := q) (k := 0) (by omega) (Int.le_refl _) hcol hc'
-    exact no_periodic_adjacent hs0 hs1 hm (i := q) hq hcol hnext
+  refine no_two_periodic hs0 hs1 hm hq (Int.le_refl _) hcol ?_
+  obtain ⟨T, P, hP, h⟩ := hc
+  exact ⟨T, P, hP, fun t ht => by simp only [L_col0]; exact h t ht⟩
 
+/-- **No left absorption.** If the driver `c` is eventually periodic, column `-1` of the driven
+left half is not eventually periodic, whatever the (finite-support, nonzero) start state. -/
+theorem col_neg_one_not_periodic {m : Nat} (hs0 : ∀ p : Int, p < -(m : Int) → s p = false)
+    (hs1 : s (-(m : Int)) = true) (hm : 0 < m) (hc : EventuallyPeriodic c) :
+    ¬ EventuallyPeriodic fun t => L c s t (-1) :=
+  no_periodic_column hs0 hs1 hm hc (by omega)
 
 /-! ### Bridge to the real pattern -/
 
